@@ -14,9 +14,12 @@ import {
   getArtistDetailSnapshot,
   getArtistReleasesSnapshot,
   getFollowedArtistsWithDetail,
+  getSeenReleases,
   isFollowedArtist,
+  markReleaseSeen,
   removeFollowedArtist,
   setArtistSyncStatus,
+  unmarkReleaseSeen,
   upsertArtistDetail,
   upsertFollowedArtist,
 } from '../db/syncStore.js'
@@ -388,6 +391,26 @@ router.post('/artists/:id/refresh', async (req, res) => {
       message: error instanceof Error ? error.message : 'Failed to refresh artist.',
     })
   }
+})
+
+router.get('/releases/seen', (_req, res) => {
+  res.json({ seen: getSeenReleases() })
+})
+
+router.put('/releases/:id/seen', (req, res) => {
+  const releaseId = String(req.params.id)
+  const provider = getRequestedProvider(req.query.provider)
+
+  markReleaseSeen(provider, releaseId)
+  res.json({ provider, releaseId, seen: true })
+})
+
+router.delete('/releases/:id/seen', (req, res) => {
+  const releaseId = String(req.params.id)
+  const provider = getRequestedProvider(req.query.provider)
+
+  unmarkReleaseSeen(provider, releaseId)
+  res.json({ provider, releaseId, seen: false })
 })
 
 export default router

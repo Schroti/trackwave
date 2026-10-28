@@ -4,6 +4,8 @@ interface MusicbrainzLinkButtonProps {
   href: string
   tooltip: string
   found: boolean
+  // Found, but only by barcode: the release exists in MusicBrainz without a link to this URL.
+  unlinked?: boolean
   size?: 'icon' | 'pill'
 }
 
@@ -19,11 +21,19 @@ function WarningIcon({ className }: { className: string }) {
   )
 }
 
-export function MusicbrainzLinkButton({ href, tooltip, found, size = 'icon' }: MusicbrainzLinkButtonProps) {
+export function MusicbrainzLinkButton({
+  href,
+  tooltip,
+  found,
+  unlinked = false,
+  size = 'icon',
+}: MusicbrainzLinkButtonProps) {
   const { t } = useLanguage()
-  const colorClasses = found
-    ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark-border-primary'
-    : 'bg-amber-600 text-white hover:bg-amber-500'
+  const colorClasses = !found
+    ? 'bg-amber-600 text-white hover:bg-amber-500'
+    : unlinked
+      ? 'border-2 border-amber-500 bg-white text-slate-800 hover:bg-amber-50'
+      : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark-border-primary'
 
   if (size === 'pill') {
     return (

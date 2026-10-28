@@ -6,13 +6,16 @@ import { Dashboard } from './pages/Dashboard'
 import { MyArtists } from './pages/MyArtists'
 import { Search } from './pages/Search'
 import { useArtistStore } from './store/useArtistStore'
+import { useSeenReleasesStore } from './store/useSeenReleasesStore'
 
 function App() {
   const hydrate = useArtistStore((state) => state.hydrate)
+  const hydrateSeenReleases = useSeenReleasesStore((state) => state.hydrate)
 
   useEffect(() => {
     void hydrate()
-  }, [hydrate])
+    void hydrateSeenReleases()
+  }, [hydrate, hydrateSeenReleases])
 
   return (
     <Layout>

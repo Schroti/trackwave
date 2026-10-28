@@ -1,3 +1,7 @@
+- Added a per-release "seen" marker stored server-side (`seen_releases` table), with dimmed seen cards, an open/total count per dashboard week and a "hide seen" toggle.
+- Added a MusicBrainz "check again" button that bypasses the status cache, e.g. right after submitting a release via Harmony.
+- Added a barcode fallback for MusicBrainz release checks: Deezer releases without a linked URL are matched via their UPC and shown as "in MusicBrainz, but not linked yet".
+- Added a copy button for the MusicBrainz release ID (with a manual-copy fallback when the browser blocks clipboard access over plain HTTP).
 - Added VS Code Run/Debug setup via .vscode launch/tasks configurations for frontend, backend, and full-stack start profiles.
 - Added a dashboard "Force Reload All" action to manually trigger immediate provider resync for all followed artists when background daily tasks were missed.
 - Added a follow UI notice indicating that artist sync continues in the background after a successful follow action.

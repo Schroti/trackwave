@@ -425,3 +425,29 @@ export function resetInterruptedSyncJobs(): SyncJob[] {
 
   return reset(now)
 }
+
+export function getSeenReleases(): Array<{ provider: ProviderId; releaseId: string }> {
+  const database = ensureDb()
+  const rows = database.prepare('SELECT provider, release_id FROM seen_releases').all() as Array<{
+    provider: ProviderId
+    release_id: string
+  }>
+
+  return rows.map((row) => ({ provider: row.provider, releaseId: row.release_id }))
+}
+
+export function markReleaseSeen(provider: ProviderId, releaseId: string): void {
+  const database = ensureDb()
+  database
+    .prepare(
+      `INSERT INTO seen_releases (provider, release_id, seen_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(provider, release_id) DO NOTHING`,
+    )
+    .run(provider, releaseId, new Date().toISOString())
+}
+
+export function unmarkReleaseSeen(provider: ProviderId, releaseId: string): void {
+  const database = ensureDb()
+  database.prepare('DELETE FROM seen_releases WHERE provider = ? AND release_id = ?').run(provider, releaseId)
+}

@@ -18,6 +18,10 @@ export const translations = {
       noFollowed: 'Follow artists first to build your release feed.',
       noReleases: 'No weekly releases found yet.',
       loading: 'Loading releases...',
+      hideSeen: 'Hide seen',
+      showSeen: 'Show seen',
+      unseenCount: 'open',
+      allSeen: 'All releases of this week are marked as seen.',
     },
     search: {
       title: 'Artist Search',
@@ -64,6 +68,8 @@ export const translations = {
       tracks: 'tracks',
       openSpotify: 'Open on Spotify',
       openDeezer: 'Open on Deezer',
+      markSeen: 'Mark as seen',
+      markUnseen: 'Mark as not seen',
     },
     provider: {
       spotify: 'Spotify',
@@ -75,6 +81,11 @@ export const translations = {
       missingArtistTooltip: 'Not yet found in MusicBrainz — click to search/create it.',
       foundReleaseTooltip: 'Already linked in MusicBrainz — click to view it.',
       foundArtistTooltip: 'Already found in MusicBrainz — click to view it.',
+      unlinkedReleaseTooltip:
+        'Found in MusicBrainz by barcode, but not linked to this Deezer release yet — click to open it and add the link.',
+      recheck: 'Check MusicBrainz again',
+      copyMbid: 'Copy MusicBrainz ID',
+      copied: 'Copied!',
     },
     actions: {
       follow: 'Follow',
@@ -112,6 +123,10 @@ export const translations = {
       noFollowed: 'Folge zuerst Artists, um deinen Release-Feed zu sehen.',
       noReleases: 'Es wurden noch keine Wochen-Releases gefunden.',
       loading: 'Releases werden geladen...',
+      hideSeen: 'Gesehene ausblenden',
+      showSeen: 'Gesehene anzeigen',
+      unseenCount: 'offen',
+      allSeen: 'Alle Releases dieser Woche sind als gesehen markiert.',
     },
     search: {
       title: 'Artist-Suche',
@@ -158,6 +173,8 @@ export const translations = {
       tracks: 'Tracks',
       openSpotify: 'Auf Spotify öffnen',
       openDeezer: 'Auf Deezer öffnen',
+      markSeen: 'Als gesehen markieren',
+      markUnseen: 'Als ungesehen markieren',
     },
     provider: {
       spotify: 'Spotify',
@@ -169,6 +186,11 @@ export const translations = {
       missingArtistTooltip: 'Noch nicht in MusicBrainz gefunden — Klicken, um zu suchen/anzulegen.',
       foundReleaseTooltip: 'Bereits in MusicBrainz verlinkt — Klicken, um es anzusehen.',
       foundArtistTooltip: 'Bereits in MusicBrainz gefunden — Klicken, um es anzusehen.',
+      unlinkedReleaseTooltip:
+        'Per Barcode in MusicBrainz gefunden, aber noch nicht mit diesem Deezer-Release verlinkt — Klicken, um es zu öffnen und den Link zu ergänzen.',
+      recheck: 'MusicBrainz erneut prüfen',
+      copyMbid: 'MusicBrainz-ID kopieren',
+      copied: 'Kopiert!',
     },
     actions: {
       follow: 'Folgen',

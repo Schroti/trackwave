@@ -1,9 +1,12 @@
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useMusicbrainzStatus } from '../../hooks/useMusicbrainzStatus'
+import { useSeenReleasesStore } from '../../store/useSeenReleasesStore'
 import type { Release } from '../../types'
 import { buildHarmonyReleaseLink } from '../../utils/harmonyLink'
 import { buildMusicbrainzReleaseViewLink } from '../../utils/musicbrainzViewLink'
+import { CopyMbidButton } from './CopyMbidButton'
 import { MusicbrainzLinkButton } from './MusicbrainzLinkButton'
+import { MusicbrainzRecheckButton } from './MusicbrainzRecheckButton'
 import { ReleaseTypeTag } from './ReleaseTypeTag'
 
 interface ReleaseCardProps {
@@ -39,10 +42,17 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
   const deezerUrl = release.provider === 'deezer' ? release.externalUrl : buildSearchLink('deezer', release)
   const spotifyUrl = release.provider === 'spotify' ? release.externalUrl : buildSearchLink('spotify', release)
   const hasCover = Boolean(release.coverUrl)
-  const { status: musicbrainzStatus } = useMusicbrainzStatus(release.externalUrl, 'release', checkMusicbrainz)
+  const {
+    status: musicbrainzStatus,
+    isRechecking,
+    recheck,
+  } = useMusicbrainzStatus(release.externalUrl, 'release', checkMusicbrainz)
+  const isSeen = useSeenReleasesStore((state) => state.isSeen(release.provider, release.id))
+  const toggleSeen = useSeenReleasesStore((state) => state.toggleSeen)
+  const isLinkedInMusicbrainz = musicbrainzStatus?.found === true && musicbrainzStatus.matchedBy !== 'barcode'
 
   return (
-    <article className="glass-panel rounded-2xl p-4">
+    <article className={`glass-panel rounded-2xl p-4 transition-opacity ${isSeen ? 'opacity-60' : ''}`}>
       {hasCover ? (
         <img
           src={release.coverUrl}
@@ -94,12 +104,37 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
             />
           ) : null}
           {musicbrainzStatus?.found === true && musicbrainzStatus.mbid ? (
-            <MusicbrainzLinkButton
-              href={buildMusicbrainzReleaseViewLink(musicbrainzStatus.mbid)}
-              tooltip={t('musicbrainz.foundReleaseTooltip')}
-              found
-            />
+            <>
+              <MusicbrainzLinkButton
+                href={buildMusicbrainzReleaseViewLink(musicbrainzStatus.mbid)}
+                tooltip={
+                  isLinkedInMusicbrainz ? t('musicbrainz.foundReleaseTooltip') : t('musicbrainz.unlinkedReleaseTooltip')
+                }
+                found
+                unlinked={!isLinkedInMusicbrainz}
+              />
+              <CopyMbidButton mbid={musicbrainzStatus.mbid} />
+            </>
           ) : null}
+          {musicbrainzStatus && !isLinkedInMusicbrainz ? (
+            <MusicbrainzRecheckButton onRecheck={() => void recheck()} isRechecking={isRechecking} />
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void toggleSeen(release.provider, release.id)}
+            aria-pressed={isSeen}
+            aria-label={isSeen ? t('release.markUnseen') : t('release.markSeen')}
+            title={isSeen ? t('release.markUnseen') : t('release.markSeen')}
+            className={`ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg ${
+              isSeen
+                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark-border-primary'
+            }`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+              <path d="m5 13 4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
         </div>
       </div>
     </article>

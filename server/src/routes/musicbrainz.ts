@@ -21,7 +21,8 @@ router.get('/status', async (req, res) => {
       return
     }
 
-    const status = await checkMusicbrainzStatus(url, entity)
+    const refresh = req.query.refresh === '1' || req.query.refresh === 'true'
+    const status = await checkMusicbrainzStatus(url, entity, { refresh })
     res.json(status)
   } catch (error) {
     res.status(502).json({

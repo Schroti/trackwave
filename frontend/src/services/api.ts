@@ -104,10 +104,41 @@ export async function refreshArtist(artistId: string, provider: MusicProvider): 
 export interface MusicbrainzStatus {
   found: boolean
   mbid?: string
+  // 'barcode': the release exists in MusicBrainz but isn't linked to this URL yet.
+  matchedBy?: 'url' | 'barcode'
 }
 
-export async function getMusicbrainzStatus(url: string, entity: 'release' | 'artist'): Promise<MusicbrainzStatus> {
+export async function getMusicbrainzStatus(
+  url: string,
+  entity: 'release' | 'artist',
+  refresh = false,
+): Promise<MusicbrainzStatus> {
   const params = new URLSearchParams({ url, entity })
+
+  if (refresh) {
+    params.set('refresh', '1')
+  }
+
   const response = await fetch(`/api/musicbrainz/status?${params.toString()}`)
   return parseResponse<MusicbrainzStatus>(response)
+}
+
+export interface SeenRelease {
+  provider: MusicProvider
+  releaseId: string
+}
+
+export async function fetchSeenReleases(): Promise<SeenRelease[]> {
+  const response = await fetch('/api/releases/seen')
+  const data = await parseResponse<{ seen: SeenRelease[] }>(response)
+  return data.seen
+}
+
+export async function setReleaseSeen(releaseId: string, provider: MusicProvider, seen: boolean): Promise<void> {
+  const params = new URLSearchParams({ provider })
+  const response = await fetch(`/api/releases/${releaseId}/seen?${params.toString()}`, {
+    method: seen ? 'PUT' : 'DELETE',
+  })
+
+  await parseResponse<{ seen: boolean }>(response)
 }

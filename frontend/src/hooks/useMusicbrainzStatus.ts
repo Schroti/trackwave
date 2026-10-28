@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getMusicbrainzStatus, type MusicbrainzStatus } from '../services/api'
 
 interface UseMusicbrainzStatusResult {
   status: MusicbrainzStatus | null
+  isRechecking: boolean
+  recheck: () => Promise<void>
 }
 
 // MusicBrainz being briefly unreachable (or not having indexed something yet) is expected and
@@ -14,6 +16,7 @@ export function useMusicbrainzStatus(
   enabled: boolean,
 ): UseMusicbrainzStatusResult {
   const [status, setStatus] = useState<MusicbrainzStatus | null>(null)
+  const [isRechecking, setIsRechecking] = useState(false)
 
   useEffect(() => {
     if (!enabled || !url) {
@@ -39,5 +42,23 @@ export function useMusicbrainzStatus(
     }
   }, [url, entity, enabled])
 
-  return { status }
+  // Bypasses the server cache, e.g. right after submitting a release via Harmony.
+  // A failed recheck keeps the previous badge instead of hiding it.
+  const recheck = useCallback(async () => {
+    if (!url) {
+      return
+    }
+
+    setIsRechecking(true)
+
+    try {
+      setStatus(await getMusicbrainzStatus(url, entity, true))
+    } catch {
+      // keep the previous status
+    } finally {
+      setIsRechecking(false)
+    }
+  }, [url, entity])
+
+  return { status, isRechecking, recheck }
 }

@@ -109,6 +109,7 @@ interface DeezerAlbumDetailResponse {
   release_date?: string
   record_type?: string
   nb_tracks?: number
+  upc?: string
   artist?: {
     id: number
     name: string
@@ -337,6 +338,12 @@ export async function fetchDeezerArtistDetail(artistId: string) {
     imageUrl: resolveArtistImage(artist),
     externalUrl: artist.link,
   }
+}
+
+export async function fetchDeezerAlbumUpc(albumId: string): Promise<string | undefined> {
+  const details = await deezerFetch<DeezerAlbumDetailResponse>(`/album/${encodeURIComponent(albumId)}`)
+
+  return details.upc || undefined
 }
 
 async function fetchPagedDeezerArtistAlbums(artistId: string, requested: number) {
