@@ -451,3 +451,62 @@ export function unmarkReleaseSeen(provider: ProviderId, releaseId: string): void
   const database = ensureDb()
   database.prepare('DELETE FROM seen_releases WHERE provider = ? AND release_id = ?').run(provider, releaseId)
 }
+
+export interface WantedRelease {
+  release: Release
+  addedAt: string
+  queuedAt: string | null
+  lastError: string | null
+}
+
+interface WantedReleaseRow {
+  payload_json: string
+  added_at: string
+  queued_at: string | null
+  last_error: string | null
+}
+
+export function getWantedReleases(): WantedRelease[] {
+  const database = ensureDb()
+  const rows = database
+    .prepare('SELECT payload_json, added_at, queued_at, last_error FROM wanted_releases ORDER BY added_at ASC')
+    .all() as WantedReleaseRow[]
+
+  return rows
+    .map((row) => {
+      const release = safeJsonParse<Release>(row.payload_json)
+
+      return release
+        ? { release, addedAt: row.added_at, queuedAt: row.queued_at, lastError: row.last_error }
+        : null
+    })
+    .filter((value): value is WantedRelease => value !== null)
+}
+
+export function addWantedRelease(release: Release): void {
+  const database = ensureDb()
+  database
+    .prepare(
+      `INSERT INTO wanted_releases (provider, release_id, payload_json, added_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(provider, release_id) DO UPDATE SET payload_json = excluded.payload_json`,
+    )
+    .run(release.provider, release.id, JSON.stringify(release), new Date().toISOString())
+}
+
+export function removeWantedRelease(provider: ProviderId, releaseId: string): void {
+  const database = ensureDb()
+  database.prepare('DELETE FROM wanted_releases WHERE provider = ? AND release_id = ?').run(provider, releaseId)
+}
+
+export function markWantedReleaseQueued(provider: ProviderId, releaseId: string, error: string | null): void {
+  const database = ensureDb()
+  database
+    .prepare(
+      `UPDATE wanted_releases
+       SET queued_at = CASE WHEN ? IS NULL THEN ? ELSE queued_at END,
+           last_error = ?
+       WHERE provider = ? AND release_id = ?`,
+    )
+    .run(error, new Date().toISOString(), error, provider, releaseId)
+}

@@ -116,6 +116,7 @@ interface DeezerAlbumDetailResponse {
   }
   tracks?: {
     data: Array<{
+      id?: number
       title: string
     }>
   }
@@ -344,6 +345,15 @@ export async function fetchDeezerAlbumUpc(albumId: string): Promise<string | und
   const details = await deezerFetch<DeezerAlbumDetailResponse>(`/album/${encodeURIComponent(albumId)}`)
 
   return details.upc || undefined
+}
+
+export async function fetchDeezerAlbumTrackIds(albumId: string): Promise<string[]> {
+  const details = await deezerFetch<DeezerAlbumDetailResponse>(`/album/${encodeURIComponent(albumId)}`)
+
+  return asArray<{ id?: number }>(details.tracks?.data)
+    .map((track) => track.id)
+    .filter((id): id is number => typeof id === 'number')
+    .map(String)
 }
 
 async function fetchPagedDeezerArtistAlbums(artistId: string, requested: number) {

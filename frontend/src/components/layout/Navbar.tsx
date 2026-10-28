@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useArtistStore } from '../../store/useArtistStore'
+import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
 import type { MusicProvider } from '../../services/api'
 
 export function Navbar() {
@@ -9,6 +10,9 @@ export function Navbar() {
   const { theme, toggleTheme } = useTheme()
   const selectedProvider = useArtistStore((state) => state.selectedProvider)
   const setSelectedProvider = useArtistStore((state) => state.setSelectedProvider)
+  const openDownloadsCount = useWantedReleasesStore(
+    (state) => state.items.filter((item) => item.download?.status !== 'completed').length,
+  )
 
   const handleProviderChange = (value: string) => {
     setSelectedProvider(value as MusicProvider)
@@ -57,6 +61,21 @@ export function Navbar() {
             }
           >
             {t('nav.artists')}
+          </NavLink>
+          <NavLink
+            to="/downloads"
+            className={({ isActive }) =>
+              `inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${
+                isActive
+                  ? 'bg-cyan-700 text-white hover:bg-cyan-600'
+                  : 'text-slate-700 hover:bg-slate-200/90 dark-text-primary dark-hover-chip'
+              }`
+            }
+          >
+            {t('nav.downloads')}
+            {openDownloadsCount > 0 ? (
+              <span className="rounded-full bg-amber-500 px-2 text-xs font-bold text-white">{openDownloadsCount}</span>
+            ) : null}
           </NavLink>
 
           <label className="flex items-center gap-2 rounded-full border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 dark-text-primary dark-border-primary">

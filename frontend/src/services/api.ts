@@ -1,4 +1,10 @@
-import type { Artist, ArtistDetailResponse, ArtistReleasesResponse, SearchArtistsResponse } from '../types'
+import type {
+  Artist,
+  ArtistDetailResponse,
+  ArtistReleasesResponse,
+  Release,
+  SearchArtistsResponse,
+} from '../types'
 
 export type MusicProvider = 'spotify' | 'deezer'
 
@@ -141,4 +147,72 @@ export async function setReleaseSeen(releaseId: string, provider: MusicProvider,
   })
 
   await parseResponse<{ seen: boolean }>(response)
+}
+
+export type DeemixDownloadStatus = 'inQueue' | 'downloading' | 'completed' | 'withErrors' | 'failed'
+
+export interface DeemixConnectionStatus {
+  configured: boolean
+  reachable: boolean
+  loggedIn: boolean
+  userName?: string
+  error?: string
+}
+
+export interface WantedReleaseItem {
+  release: Release
+  addedAt: string
+  queuedAt: string | null
+  lastError: string | null
+  downloadable: boolean
+  download: {
+    status: DeemixDownloadStatus
+    progress: number
+    downloaded: number
+    failed: number
+    size: number
+  } | null
+}
+
+export interface WantedReleasesResponse {
+  deemix: DeemixConnectionStatus
+  items: WantedReleaseItem[]
+}
+
+export async function fetchWantedReleases(): Promise<WantedReleasesResponse> {
+  const response = await fetch('/api/wanted')
+  return parseResponse<WantedReleasesResponse>(response)
+}
+
+export async function addWantedRelease(release: Release): Promise<void> {
+  const response = await fetch(`/api/wanted/${release.id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(release),
+  })
+
+  await parseResponse<{ wanted: boolean }>(response)
+}
+
+export async function removeWantedRelease(releaseId: string, provider: MusicProvider): Promise<void> {
+  const params = new URLSearchParams({ provider })
+  const response = await fetch(`/api/wanted/${releaseId}?${params.toString()}`, {
+    method: 'DELETE',
+  })
+
+  await parseResponse<{ wanted: boolean }>(response)
+}
+
+export async function downloadWantedReleases(): Promise<Array<{ releaseId: string; ok: boolean; error?: string }>> {
+  const response = await fetch('/api/wanted/download', { method: 'POST' })
+  const data = await parseResponse<{ results: Array<{ releaseId: string; ok: boolean; error?: string }> }>(response)
+  return data.results
+}
+
+export async function clearCompletedWantedReleases(): Promise<number> {
+  const response = await fetch('/api/wanted?status=completed', { method: 'DELETE' })
+  const data = await parseResponse<{ removed: number }>(response)
+  return data.removed
 }

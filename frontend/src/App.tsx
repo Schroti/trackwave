@@ -7,15 +7,19 @@ import { MyArtists } from './pages/MyArtists'
 import { Search } from './pages/Search'
 import { useArtistStore } from './store/useArtistStore'
 import { useSeenReleasesStore } from './store/useSeenReleasesStore'
+import { useWantedReleasesStore } from './store/useWantedReleasesStore'
+import { Downloads } from './pages/Downloads'
 
 function App() {
   const hydrate = useArtistStore((state) => state.hydrate)
   const hydrateSeenReleases = useSeenReleasesStore((state) => state.hydrate)
+  const refreshWantedReleases = useWantedReleasesStore((state) => state.refresh)
 
   useEffect(() => {
     void hydrate()
     void hydrateSeenReleases()
-  }, [hydrate, hydrateSeenReleases])
+    void refreshWantedReleases()
+  }, [hydrate, hydrateSeenReleases, refreshWantedReleases])
 
   return (
     <Layout>
@@ -23,6 +27,7 @@ function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/search" element={<Search />} />
         <Route path="/artists" element={<MyArtists />} />
+        <Route path="/downloads" element={<Downloads />} />
         <Route path="/artist/:id" element={<ArtistDetail />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

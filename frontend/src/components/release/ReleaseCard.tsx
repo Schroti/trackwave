@@ -1,12 +1,8 @@
 import { useLanguage } from '../../contexts/LanguageContext'
-import { useMusicbrainzStatus } from '../../hooks/useMusicbrainzStatus'
 import { useSeenReleasesStore } from '../../store/useSeenReleasesStore'
+import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
 import type { Release } from '../../types'
-import { buildHarmonyReleaseLink } from '../../utils/harmonyLink'
-import { buildMusicbrainzReleaseViewLink } from '../../utils/musicbrainzViewLink'
-import { CopyMbidButton } from './CopyMbidButton'
-import { MusicbrainzLinkButton } from './MusicbrainzLinkButton'
-import { MusicbrainzRecheckButton } from './MusicbrainzRecheckButton'
+import { ReleaseMusicbrainzActions } from './ReleaseMusicbrainzActions'
 import { ReleaseTypeTag } from './ReleaseTypeTag'
 
 interface ReleaseCardProps {
@@ -42,14 +38,10 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
   const deezerUrl = release.provider === 'deezer' ? release.externalUrl : buildSearchLink('deezer', release)
   const spotifyUrl = release.provider === 'spotify' ? release.externalUrl : buildSearchLink('spotify', release)
   const hasCover = Boolean(release.coverUrl)
-  const {
-    status: musicbrainzStatus,
-    isRechecking,
-    recheck,
-  } = useMusicbrainzStatus(release.externalUrl, 'release', checkMusicbrainz)
   const isSeen = useSeenReleasesStore((state) => state.isSeen(release.provider, release.id))
   const toggleSeen = useSeenReleasesStore((state) => state.toggleSeen)
-  const isLinkedInMusicbrainz = musicbrainzStatus?.found === true && musicbrainzStatus.matchedBy !== 'barcode'
+  const isWanted = useWantedReleasesStore((state) => state.isWanted(release))
+  const toggleWanted = useWantedReleasesStore((state) => state.toggleWanted)
 
   return (
     <article className={`glass-panel rounded-2xl p-4 transition-opacity ${isSeen ? 'opacity-60' : ''}`}>
@@ -96,36 +88,30 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
           >
             <img src="/icons/deezer.svg" alt="" aria-hidden="true" className="h-5 w-5" />
           </a>
-          {musicbrainzStatus?.found === false ? (
-            <MusicbrainzLinkButton
-              href={buildHarmonyReleaseLink(release)}
-              tooltip={t('musicbrainz.missingReleaseTooltip')}
-              found={false}
-            />
-          ) : null}
-          {musicbrainzStatus?.found === true && musicbrainzStatus.mbid ? (
-            <>
-              <MusicbrainzLinkButton
-                href={buildMusicbrainzReleaseViewLink(musicbrainzStatus.mbid)}
-                tooltip={
-                  isLinkedInMusicbrainz ? t('musicbrainz.foundReleaseTooltip') : t('musicbrainz.unlinkedReleaseTooltip')
-                }
-                found
-                unlinked={!isLinkedInMusicbrainz}
-              />
-              <CopyMbidButton mbid={musicbrainzStatus.mbid} />
-            </>
-          ) : null}
-          {musicbrainzStatus && !isLinkedInMusicbrainz ? (
-            <MusicbrainzRecheckButton onRecheck={() => void recheck()} isRechecking={isRechecking} />
-          ) : null}
+          <ReleaseMusicbrainzActions release={release} enabled={checkMusicbrainz} />
+          <button
+            type="button"
+            onClick={() => void toggleWanted(release)}
+            aria-pressed={isWanted}
+            aria-label={isWanted ? t('release.unmarkWanted') : t('release.markWanted')}
+            title={isWanted ? t('release.unmarkWanted') : t('release.markWanted')}
+            className={`ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg ${
+              isWanted
+                ? 'bg-cyan-700 text-white hover:bg-cyan-600'
+                : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark-border-primary'
+            }`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+              <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
           <button
             type="button"
             onClick={() => void toggleSeen(release.provider, release.id)}
             aria-pressed={isSeen}
             aria-label={isSeen ? t('release.markUnseen') : t('release.markSeen')}
             title={isSeen ? t('release.markUnseen') : t('release.markSeen')}
-            className={`ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg ${
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${
               isSeen
                 ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                 : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark-border-primary'

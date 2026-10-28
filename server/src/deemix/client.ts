@@ -1,0 +1,235 @@
+// Talks to a deemix web UI (bambanah/deemix) the same way its own frontend does: a session cookie,
+// login via ARL, then addToQueue/getQueue. deemix keeps one Deezer login per session, so this
+// module holds a single session for the whole Trackwave server.
+
+const DEEMIX_URL = (process.env.DEEMIX_URL ?? '').trim().replace(/\/+$/, '')
+// Optional when deemix runs with DEEMIX_SINGLE_USER and already has a stored login.
+const DEEMIX_ARL = (process.env.DEEMIX_ARL ?? '').trim()
+const DEEMIX_REQUEST_TIMEOUT_MS = 15_000
+
+export type DeemixDownloadStatus = 'inQueue' | 'downloading' | 'completed' | 'withErrors' | 'failed'
+
+export interface DeemixQueueItem {
+  uuid: string
+  type: string
+  id: string
+  status: DeemixDownloadStatus
+  progress: number
+  downloaded: number
+  failed: number
+  size: number
+}
+
+export interface DeemixConnectionStatus {
+  configured: boolean
+  reachable: boolean
+  loggedIn: boolean
+  userName?: string
+  error?: string
+}
+
+interface DeemixConnectResponse {
+  autologin?: boolean
+  currentUser?: { name?: string }
+  singleUser?: { arl?: string | null }
+}
+
+interface DeemixLoginResponse {
+  status: number
+  user?: { name?: string }
+}
+
+interface DeemixAddToQueueResponse {
+  result: boolean
+  errid?: string
+}
+
+interface DeemixQueueResponse {
+  queue?: Record<string, Partial<DeemixQueueItem> & { id?: string | number }>
+  current?: Partial<DeemixQueueItem> & { id?: string | number }
+}
+
+// deemix answered, but the login itself didn't work (as opposed to deemix being unreachable).
+class DeemixLoginError extends Error {}
+
+// deemix LoginStatus: 1 = success, 2 = already logged in.
+const LOGIN_OK_STATUSES = new Set([1, 2])
+
+let sessionCookie: string | null = null
+let isLoggedIn = false
+let loggedInUserName: string | null = null
+let loginPromise: Promise<void> | null = null
+
+export function isDeemixConfigured(): boolean {
+  return Boolean(DEEMIX_URL)
+}
+
+async function deemixRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+
+  if (sessionCookie) {
+    headers.set('Cookie', sessionCookie)
+  }
+
+  const response = await fetch(`${DEEMIX_URL}${path}`, {
+    ...init,
+    headers,
+    signal: AbortSignal.timeout(DEEMIX_REQUEST_TIMEOUT_MS),
+  })
+
+  const setCookie = response.headers.getSetCookie()[0]
+
+  if (setCookie) {
+    sessionCookie = setCookie.split(';')[0]
+  }
+
+  if (!response.ok) {
+    throw new Error(`deemix error ${response.status} on ${path}`)
+  }
+
+  return (await response.json()) as T
+}
+
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return deemixRequest<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+async function login(): Promise<void> {
+  const connect = await deemixRequest<DeemixConnectResponse>('/api/connect')
+
+  if (connect.autologin === false) {
+    isLoggedIn = true
+    loggedInUserName = connect.currentUser?.name ?? loggedInUserName
+    return
+  }
+
+  const arl = DEEMIX_ARL || connect.singleUser?.arl
+
+  if (!arl) {
+    throw new DeemixLoginError('deemix is not logged in: set DEEMIX_ARL or run deemix with DEEMIX_SINGLE_USER=true.')
+  }
+
+  const result = await postJson<DeemixLoginResponse>('/api/loginArl', { arl })
+
+  if (!LOGIN_OK_STATUSES.has(result.status)) {
+    throw new DeemixLoginError(`deemix login failed (status ${result.status}), check the ARL.`)
+  }
+
+  isLoggedIn = true
+  loggedInUserName = result.user?.name ?? null
+}
+
+// Concurrent callers share one login attempt instead of racing for the session.
+async function ensureLoggedIn(force = false): Promise<void> {
+  if (force) {
+    sessionCookie = null
+    isLoggedIn = false
+    loggedInUserName = null
+  }
+
+  if (isLoggedIn) {
+    return
+  }
+
+  if (!loginPromise) {
+    loginPromise = login().finally(() => {
+      loginPromise = null
+    })
+  }
+
+  await loginPromise
+}
+
+export async function addToDeemixQueue(url: string): Promise<void> {
+  if (!isDeemixConfigured()) {
+    throw new Error('deemix is not configured (DEEMIX_URL).')
+  }
+
+  await ensureLoggedIn()
+  let result = await postJson<DeemixAddToQueueResponse>('/api/addToQueue', { url })
+
+  // deemix keeps sessions in memory, so after a deemix restart our cookie is unknown again.
+  if (!result.result && result.errid === 'NotLoggedIn') {
+    await ensureLoggedIn(true)
+    result = await postJson<DeemixAddToQueueResponse>('/api/addToQueue', { url })
+  }
+
+  if (!result.result) {
+    throw new Error(`deemix could not queue ${url}: ${result.errid ?? 'unknown error'}`)
+  }
+}
+
+function toQueueItem(raw: Partial<DeemixQueueItem> & { id?: string | number }): DeemixQueueItem | null {
+  if (!raw.uuid || raw.id === undefined || !raw.status) {
+    return null
+  }
+
+  return {
+    uuid: raw.uuid,
+    type: String(raw.type ?? ''),
+    id: String(raw.id),
+    status: raw.status,
+    progress: Number(raw.progress ?? 0),
+    downloaded: Number(raw.downloaded ?? 0),
+    failed: Number(raw.failed ?? 0),
+    size: Number(raw.size ?? 0),
+  }
+}
+
+export function deemixQueueKey(type: 'album' | 'track', id: string): string {
+  return `${type}:${id}`
+}
+
+// Keyed by deemixQueueKey; the item currently downloading carries the live progress.
+async function getDeemixQueue(): Promise<Map<string, DeemixQueueItem>> {
+  const response = await deemixRequest<DeemixQueueResponse>('/api/getQueue')
+  const items = new Map<string, DeemixQueueItem>()
+
+  for (const raw of Object.values(response.queue ?? {})) {
+    const item = toQueueItem(raw)
+
+    if (item) {
+      items.set(`${item.type}:${item.id}`, item)
+    }
+  }
+
+  const current = response.current ? toQueueItem(response.current) : null
+
+  if (current) {
+    items.set(`${current.type}:${current.id}`, { ...current, status: 'downloading' })
+  }
+
+  return items
+}
+
+// Loads the queue as part of the check, so an unreachable deemix shows up even with a cached login.
+export async function getDeemixState(): Promise<{
+  connection: DeemixConnectionStatus
+  queue: Map<string, DeemixQueueItem>
+}> {
+  if (!isDeemixConfigured()) {
+    return { connection: { configured: false, reachable: false, loggedIn: false }, queue: new Map() }
+  }
+
+  try {
+    await ensureLoggedIn()
+    const queue = await getDeemixQueue()
+
+    return {
+      connection: { configured: true, reachable: true, loggedIn: true, userName: loggedInUserName ?? undefined },
+      queue,
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown deemix error'
+    const reachable = error instanceof DeemixLoginError
+
+    // Start over with a fresh session next time, e.g. after deemix was restarted.
+    isLoggedIn = false
+
+    return { connection: { configured: true, reachable, loggedIn: false, error: message }, queue: new Map() }
+  }
+}

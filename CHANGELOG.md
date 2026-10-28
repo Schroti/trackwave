@@ -1,3 +1,6 @@
+- Fixed local development ignoring the project-root `.env` (the dev server runs inside `server/`); env loading now happens once before any module reads configuration.
+- Added a download list: releases can be picked from any release card ("seen" is set automatically) and are listed on a new Downloads page with their MusicBrainz status.
+- Added deemix integration (`DEEMIX_URL`, `DEEMIX_ARL`): "Download all" queues every picked Deezer release in deemix, with live queue status/progress and a "remove finished" action.
 - Added a per-release "seen" marker stored server-side (`seen_releases` table), with dimmed seen cards, an open/total count per dashboard week and a "hide seen" toggle.
 - Added a MusicBrainz "check again" button that bypasses the status cache, e.g. right after submitting a release via Harmony.
 - Added a barcode fallback for MusicBrainz release checks: Deezer releases without a linked URL are matched via their UPC and shown as "in MusicBrainz, but not linked yet".
