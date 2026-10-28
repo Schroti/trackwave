@@ -29,3 +29,6 @@ services:
 
 volumes:
   trackwave_data:
+    # Fixed name: without it Compose prefixes the folder name, so moving this file to another
+    # folder silently starts with a new, empty database.
+    name: trackwave_data
