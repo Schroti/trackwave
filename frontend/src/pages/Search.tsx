@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArtistSearchResult } from '../components/artist/ArtistSearchResult'
+import { BrandIcon } from '../components/ui/BrandIcon'
 import { SearchBar } from '../components/ui/SearchBar'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Notice } from '../components/ui/Notice'
@@ -7,16 +9,29 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { IconSearch } from '../components/ui/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useArtistSearch } from '../hooks/useArtistSearch'
+import { useArtistStore } from '../store/useArtistStore'
 
 export function Search() {
   const { t } = useLanguage()
   const [query, setQuery] = useState('')
   const { artists, isLoading, error } = useArtistSearch(query)
+  const selectedProvider = useArtistStore((state) => state.selectedProvider)
   const hasQuery = Boolean(query.trim())
 
   return (
     <section className="space-y-6">
-      <PageHeader title={t('search.title')} subtitle={t('search.subtitle')} />
+      <PageHeader title={t('search.title')} subtitle={t('search.subtitle')}>
+        <p className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
+          {t('search.via')}
+          <span className="chip chip-neutral">
+            <BrandIcon brand={selectedProvider} className="h-3 w-3" />
+            {t(`provider.${selectedProvider}`)}
+          </span>
+          <Link to="/settings" className="text-accent-fg transition hover:underline">
+            {t('actions.change')}
+          </Link>
+        </p>
+      </PageHeader>
 
       <SearchBar
         label={t('search.inputLabel')}

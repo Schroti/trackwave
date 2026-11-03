@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
+import { DeemixStatus } from '../components/deemix/DeemixStatus'
 import { ReleaseMusicbrainzActions } from '../components/release/ReleaseMusicbrainzActions'
 import { ReleaseTypeTag } from '../components/release/ReleaseTypeTag'
 import { Artwork } from '../components/ui/Artwork'
@@ -8,8 +9,8 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Notice } from '../components/ui/Notice'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Spinner } from '../components/ui/Spinner'
-import { IconCheck, IconDownload, IconMusic, IconX } from '../components/ui/icons'
-import type { DeemixConnectionStatus, WantedReleaseItem } from '../services/api'
+import { IconCheck, IconDownload, IconMusic, IconSettings, IconX } from '../components/ui/icons'
+import type { WantedReleaseItem } from '../services/api'
 import { useWantedReleasesStore } from '../store/useWantedReleasesStore'
 
 const ACTIVE_POLL_INTERVAL_MS = 4000
@@ -60,35 +61,6 @@ function statusChip(item: WantedReleaseItem, t: (key: string) => string): { labe
   }
 
   return { label: t('downloads.statusWanted'), tone: 'neutral' }
-}
-
-function DeemixStatusLine({ deemix }: { deemix: DeemixConnectionStatus | null }) {
-  const { t } = useLanguage()
-
-  if (!deemix) {
-    return null
-  }
-
-  const [dotClass, text] = !deemix.configured
-    ? ['bg-slate-400', t('downloads.deemixNotConfigured')]
-    : deemix.loggedIn
-      ? ['bg-emerald-500', `${t('downloads.deemixConnected')}${deemix.userName ? ` (${deemix.userName})` : ''}`]
-      : ['bg-red-500', `${deemix.reachable ? t('downloads.deemixLoginFailed') : t('downloads.deemixUnreachable')}`]
-
-  return (
-    <p
-      className="mt-3 inline-flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-muted"
-      title={deemix.error}
-    >
-      <span className="relative flex h-2 w-2 shrink-0">
-        {deemix.loggedIn ? (
-          <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${dotClass}`} />
-        ) : null}
-        <span className={`relative inline-flex h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
-      </span>
-      {text}
-    </p>
-  )
 }
 
 function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
@@ -241,7 +213,15 @@ export function Downloads() {
           </>
         }
       >
-        <DeemixStatusLine deemix={deemix} />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <DeemixStatus deemix={deemix} />
+          {deemix && !deemix.loggedIn ? (
+            <Link to="/settings" className="btn btn-sm btn-outline">
+              <IconSettings />
+              {t('downloads.openSettings')}
+            </Link>
+          ) : null}
+        </div>
       </PageHeader>
 
       {result ? <Notice tone={result.ok ? 'success' : 'error'}>{result.message}</Notice> : null}

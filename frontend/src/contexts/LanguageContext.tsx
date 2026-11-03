@@ -6,7 +6,7 @@ interface LanguageContextValue {
   // BCP 47 locale for Intl date/number formatting.
   locale: string
   t: (key: string) => string
-  toggleLanguage: () => void
+  setLanguage: (language: SupportedLanguage) => void
 }
 
 const STORAGE_KEY = 'trackwave-language'
@@ -41,7 +41,7 @@ export function LanguageProvider({ children }: PropsWithChildren) {
       language,
       locale: language === 'de' ? 'de-DE' : 'en-US',
       t,
-      toggleLanguage: () => setLanguage((prev) => (prev === 'de' ? 'en' : 'de')),
+      setLanguage,
     }
   }, [language])
 

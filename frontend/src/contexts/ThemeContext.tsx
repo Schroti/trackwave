@@ -4,6 +4,7 @@ export type ThemeMode = 'light' | 'dark'
 
 interface ThemeContextValue {
   theme: ThemeMode
+  setTheme: (theme: ThemeMode) => void
   toggleTheme: () => void
 }
 
@@ -25,6 +26,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme,
+      setTheme,
       toggleTheme: () => {
         setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
       },

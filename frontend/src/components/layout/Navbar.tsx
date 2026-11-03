@@ -2,12 +2,8 @@ import type { ComponentType, SVGProps } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTheme } from '../../contexts/ThemeContext'
-import { useArtistStore } from '../../store/useArtistStore'
 import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
-import type { MusicProvider } from '../../services/api'
-import { BrandIcon } from '../ui/BrandIcon'
-import { SegmentedControl } from '../ui/SegmentedControl'
-import { IconDownload, IconGlobe, IconHome, IconMoon, IconSearch, IconSun, IconUsers, LogoMark } from '../ui/icons'
+import { IconDownload, IconHome, IconMoon, IconSearch, IconSettings, IconSun, IconUsers, LogoMark } from '../ui/icons'
 
 interface NavItem {
   to: string
@@ -42,10 +38,8 @@ function CountBadge({ count, className = '' }: { count: number; className?: stri
 }
 
 export function Navbar() {
-  const { language, t, toggleLanguage } = useLanguage()
+  const { t } = useLanguage()
   const { theme, toggleTheme } = useTheme()
-  const selectedProvider = useArtistStore((state) => state.selectedProvider)
-  const setSelectedProvider = useArtistStore((state) => state.setSelectedProvider)
   const openDownloadsCount = useOpenDownloadsCount()
 
   return (
@@ -76,34 +70,7 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-2">
-          <SegmentedControl<MusicProvider>
-            ariaLabel={t('nav.provider')}
-            value={selectedProvider}
-            onChange={setSelectedProvider}
-            options={(['deezer', 'spotify'] as const).map((provider) => ({
-              value: provider,
-              title: t(`provider.${provider}`),
-              label: (
-                <>
-                  <BrandIcon brand={provider} className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{t(`provider.${provider}`)}</span>
-                </>
-              ),
-            }))}
-          />
-
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            aria-label={`${t('language.label')}: ${language === 'de' ? t('language.switchToEnglish') : t('language.switchToGerman')}`}
-            title={language === 'de' ? t('language.switchToEnglish') : t('language.switchToGerman')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-muted uppercase transition hover:bg-hover hover:text-fg"
-          >
-            <IconGlobe className="h-4 w-4" />
-            {language}
-          </button>
-
+        <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
             onClick={toggleTheme}
@@ -113,6 +80,19 @@ export function Navbar() {
           >
             {theme === 'dark' ? <IconSun className="h-[18px] w-[18px]" /> : <IconMoon className="h-[18px] w-[18px]" />}
           </button>
+
+          <NavLink
+            to="/settings"
+            aria-label={t('nav.settings')}
+            title={t('nav.settings')}
+            className={({ isActive }) =>
+              `inline-flex h-8 w-8 items-center justify-center rounded-full transition ${
+                isActive ? 'bg-accent text-white' : 'text-muted hover:bg-hover hover:text-fg'
+              }`
+            }
+          >
+            <IconSettings className="h-[18px] w-[18px]" />
+          </NavLink>
         </div>
       </div>
     </header>

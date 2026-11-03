@@ -9,6 +9,7 @@ import { useArtistStore } from './store/useArtistStore'
 import { useSeenReleasesStore } from './store/useSeenReleasesStore'
 import { useWantedReleasesStore } from './store/useWantedReleasesStore'
 import { Downloads } from './pages/Downloads'
+import { Settings } from './pages/Settings'
 
 function App() {
   const hydrate = useArtistStore((state) => state.hydrate)
@@ -29,6 +30,7 @@ function App() {
         <Route path="/artists" element={<MyArtists />} />
         <Route path="/downloads" element={<Downloads />} />
         <Route path="/artist/:id" element={<ArtistDetail />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

@@ -2,10 +2,79 @@
 // login via ARL, then addToQueue/getQueue. deemix keeps one Deezer login per session, so this
 // module holds a single session for the whole Trackwave server.
 
-const DEEMIX_URL = (process.env.DEEMIX_URL ?? '').trim().replace(/\/+$/, '')
-// Optional when deemix runs with DEEMIX_SINGLE_USER and already has a stored login.
-const DEEMIX_ARL = (process.env.DEEMIX_ARL ?? '').trim()
+import { getSetting, setSetting } from '../db/syncStore.js'
+
 const DEEMIX_REQUEST_TIMEOUT_MS = 15_000
+const URL_SETTING = 'deemix.url'
+const ARL_SETTING = 'deemix.arl'
+
+export type DeemixSettingSource = 'settings' | 'env' | 'none'
+
+interface DeemixConfig {
+  url: string
+  urlSource: DeemixSettingSource
+  // Optional when deemix runs with DEEMIX_SINGLE_USER and already has a stored login.
+  arl: string
+  arlSource: DeemixSettingSource
+}
+
+// Values saved in the settings page win over DEEMIX_URL / DEEMIX_ARL from the environment.
+function resolveSetting(key: string, envValue: string | undefined): { value: string; source: DeemixSettingSource } {
+  const stored = getSetting(key)?.trim()
+
+  if (stored) {
+    return { value: stored, source: 'settings' }
+  }
+
+  const fromEnv = (envValue ?? '').trim()
+  return fromEnv ? { value: fromEnv, source: 'env' } : { value: '', source: 'none' }
+}
+
+function getDeemixConfig(): DeemixConfig {
+  const url = resolveSetting(URL_SETTING, process.env.DEEMIX_URL)
+  const arl = resolveSetting(ARL_SETTING, process.env.DEEMIX_ARL)
+
+  return {
+    url: url.value.replace(/\/+$/, ''),
+    urlSource: url.source,
+    arl: arl.value,
+    arlSource: arl.source,
+  }
+}
+
+export interface DeemixSettings {
+  url: string
+  urlSource: DeemixSettingSource
+  arlSet: boolean
+  arlSource: DeemixSettingSource
+  // Last characters only, so the UI can tell which ARL is stored without exposing it.
+  arlHint: string | null
+}
+
+export function getDeemixSettings(): DeemixSettings {
+  const config = getDeemixConfig()
+
+  return {
+    url: config.url,
+    urlSource: config.urlSource,
+    arlSet: Boolean(config.arl),
+    arlSource: config.arlSource,
+    arlHint: config.arl ? config.arl.slice(-4) : null,
+  }
+}
+
+// undefined keeps a value, null (or an empty string) removes the saved value again.
+export function updateDeemixSettings(update: { url?: string | null; arl?: string | null }): void {
+  if (update.url !== undefined) {
+    setSetting(URL_SETTING, update.url?.trim() || null)
+  }
+
+  if (update.arl !== undefined) {
+    setSetting(ARL_SETTING, update.arl?.trim() || null)
+  }
+
+  resetDeemixSession()
+}
 
 export type DeemixDownloadStatus = 'inQueue' | 'downloading' | 'completed' | 'withErrors' | 'failed'
 
@@ -61,7 +130,14 @@ let loggedInUserName: string | null = null
 let loginPromise: Promise<void> | null = null
 
 export function isDeemixConfigured(): boolean {
-  return Boolean(DEEMIX_URL)
+  return Boolean(getDeemixConfig().url)
+}
+
+// Drops the current session so the next request logs in again with the current URL/ARL.
+export function resetDeemixSession(): void {
+  sessionCookie = null
+  isLoggedIn = false
+  loggedInUserName = null
 }
 
 async function deemixRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -71,7 +147,7 @@ async function deemixRequest<T>(path: string, init: RequestInit = {}): Promise<T
     headers.set('Cookie', sessionCookie)
   }
 
-  const response = await fetch(`${DEEMIX_URL}${path}`, {
+  const response = await fetch(`${getDeemixConfig().url}${path}`, {
     ...init,
     headers,
     signal: AbortSignal.timeout(DEEMIX_REQUEST_TIMEOUT_MS),
@@ -107,10 +183,10 @@ async function login(): Promise<void> {
     return
   }
 
-  const arl = DEEMIX_ARL || connect.singleUser?.arl
+  const arl = getDeemixConfig().arl || connect.singleUser?.arl
 
   if (!arl) {
-    throw new DeemixLoginError('deemix is not logged in: set DEEMIX_ARL or run deemix with DEEMIX_SINGLE_USER=true.')
+    throw new DeemixLoginError('deemix is not logged in: set an ARL in the settings or run deemix with DEEMIX_SINGLE_USER=true.')
   }
 
   const result = await postJson<DeemixLoginResponse>('/api/loginArl', { arl })
@@ -126,9 +202,7 @@ async function login(): Promise<void> {
 // Concurrent callers share one login attempt instead of racing for the session.
 async function ensureLoggedIn(force = false): Promise<void> {
   if (force) {
-    sessionCookie = null
-    isLoggedIn = false
-    loggedInUserName = null
+    resetDeemixSession()
   }
 
   if (isLoggedIn) {
@@ -146,7 +220,7 @@ async function ensureLoggedIn(force = false): Promise<void> {
 
 export async function addToDeemixQueue(url: string): Promise<void> {
   if (!isDeemixConfigured()) {
-    throw new Error('deemix is not configured (DEEMIX_URL).')
+    throw new Error('deemix is not configured (set its URL in the settings).')
   }
 
   await ensureLoggedIn()

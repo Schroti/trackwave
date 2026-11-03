@@ -123,7 +123,7 @@ router.delete('/:id', (req, res) => {
 // own queue and are retried there.
 router.post('/download', async (_req, res) => {
   if (!isDeemixConfigured()) {
-    res.status(400).json({ message: 'deemix is not configured (DEEMIX_URL).' })
+    res.status(400).json({ message: 'deemix is not configured (set its URL in the settings).' })
     return
   }
 

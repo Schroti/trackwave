@@ -216,3 +216,39 @@ export async function clearCompletedWantedReleases(): Promise<number> {
   const data = await parseResponse<{ removed: number }>(response)
   return data.removed
 }
+
+export type DeemixSettingSource = 'settings' | 'env' | 'none'
+
+export interface DeemixSettings {
+  url: string
+  urlSource: DeemixSettingSource
+  arlSet: boolean
+  arlSource: DeemixSettingSource
+  arlHint: string | null
+}
+
+export async function fetchDeemixSettings(): Promise<DeemixSettings> {
+  const response = await fetch('/api/settings/deemix')
+  return parseResponse<DeemixSettings>(response)
+}
+
+// undefined keeps a value, null removes the saved one (falls back to the server environment).
+export async function saveDeemixSettings(update: {
+  url?: string | null
+  arl?: string | null
+}): Promise<{ settings: DeemixSettings; connection: DeemixConnectionStatus }> {
+  const response = await fetch('/api/settings/deemix', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(update),
+  })
+
+  return parseResponse<{ settings: DeemixSettings; connection: DeemixConnectionStatus }>(response)
+}
+
+export async function fetchDeemixStatus(): Promise<DeemixConnectionStatus> {
+  const response = await fetch('/api/settings/deemix/status')
+  return parseResponse<DeemixConnectionStatus>(response)
+}

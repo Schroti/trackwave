@@ -510,3 +510,27 @@ export function markWantedReleaseQueued(provider: ProviderId, releaseId: string,
     )
     .run(error, new Date().toISOString(), error, provider, releaseId)
 }
+
+export function getSetting(key: string): string | null {
+  const database = ensureDb()
+  const row = database.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined
+  return row?.value ?? null
+}
+
+// null removes the setting so the caller falls back to its default (e.g. an env variable).
+export function setSetting(key: string, value: string | null): void {
+  const database = ensureDb()
+
+  if (value === null) {
+    database.prepare('DELETE FROM settings WHERE key = ?').run(key)
+    return
+  }
+
+  database
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .run(key, value, new Date().toISOString())
+}

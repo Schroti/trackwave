@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import musicRoutes from './routes/music.js'
 import musicbrainzRoutes from './routes/musicbrainz.js'
+import settingsRoutes from './routes/settings.js'
 import wantedRoutes from './routes/wanted.js'
 import { startNightlyScheduler } from './sync/nightlyScheduler.js'
 import { recoverInterruptedSyncs, startSyncRetryTimer } from './sync/syncQueue.js'
@@ -26,6 +27,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api', musicRoutes)
 app.use('/api/musicbrainz', musicbrainzRoutes)
 app.use('/api/wanted', wantedRoutes)
+app.use('/api/settings', settingsRoutes)
 
 if (isProduction) {
   const __filename = fileURLToPath(import.meta.url)
