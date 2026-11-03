@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArtistList } from '../components/artist/ArtistList'
 import { SearchBar } from '../components/ui/SearchBar'
 import { EmptyState } from '../components/ui/EmptyState'
+import { PageHeader } from '../components/ui/PageHeader'
+import { SegmentedControl } from '../components/ui/SegmentedControl'
+import { IconSearch, IconUsers } from '../components/ui/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useArtistStore } from '../store/useArtistStore'
 
@@ -31,15 +35,24 @@ export function MyArtists() {
   }, [followedArtists, query, sortBy])
 
   return (
-    <section className="space-y-5">
-      <div>
-        <h1 className="page-title text-3xl font-bold text-slate-900">{t('artists.title')}</h1>
-        <p className="mt-1 text-sm text-slate-600">{t('artists.subtitle')}</p>
-      </div>
+    <section className="space-y-6">
+      <PageHeader
+        title={
+          <>
+            {t('artists.title')}
+            {followedArtists.length ? (
+              <span className="ml-3 align-middle font-sans text-base font-semibold text-subtle">
+                {followedArtists.length} {t('artists.count')}
+              </span>
+            ) : null}
+          </>
+        }
+        subtitle={t('artists.subtitle')}
+      />
 
       {followedArtists.length ? (
         <>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-[220px] flex-1">
               <SearchBar
                 label={t('artists.searchLabel')}
@@ -48,27 +61,37 @@ export function MyArtists() {
                 onChange={setQuery}
               />
             </div>
-            <label className="flex items-center gap-2 rounded-full border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 dark-text-primary dark-border-primary">
-              <span>{t('artists.sortLabel')}</span>
-              <select
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-muted">{t('artists.sortLabel')}</span>
+              <SegmentedControl<SortBy>
+                ariaLabel={t('artists.sortLabel')}
                 value={sortBy}
-                onChange={(event) => setSortBy(event.target.value as SortBy)}
-                className="dark-field rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900 outline-none"
-              >
-                <option value="followedAt">{t('artists.sortByFollowedAt')}</option>
-                <option value="name">{t('artists.sortByName')}</option>
-              </select>
-            </label>
+                onChange={setSortBy}
+                options={[
+                  { value: 'name', label: t('artists.sortByName') },
+                  { value: 'followedAt', label: t('artists.sortByFollowedAt') },
+                ]}
+              />
+            </div>
           </div>
 
           {visibleArtists.length ? (
             <ArtistList artists={visibleArtists} />
           ) : (
-            <EmptyState title={t('artists.noResults')} />
+            <EmptyState title={t('artists.noResults')} icon={<IconSearch className="h-6 w-6" />} />
           )}
         </>
       ) : (
-        <EmptyState title={t('artists.empty')} />
+        <EmptyState
+          title={t('artists.empty')}
+          icon={<IconUsers className="h-6 w-6" />}
+          action={
+            <Link to="/search" className="btn btn-primary">
+              <IconSearch />
+              {t('dashboard.findArtists')}
+            </Link>
+          }
+        />
       )}
     </section>
   )

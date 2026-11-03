@@ -31,6 +31,7 @@ export const translations = {
       statusFailed: 'Failed',
       statusError: 'Error',
       statusNotDownloadable: 'Deezer only',
+      browseReleases: 'Browse releases',
     },
     dashboard: {
       title: 'Latest Releases',
@@ -47,6 +48,7 @@ export const translations = {
       showSeen: 'Show seen',
       unseenCount: 'open',
       allSeen: 'All releases of this week are marked as seen.',
+      findArtists: 'Find artists',
     },
     search: {
       title: 'Artist Search',
@@ -55,6 +57,8 @@ export const translations = {
       placeholder: 'Type artist name...',
       noResults: 'No artists found.',
       loading: 'Searching artists...',
+      hintTitle: 'Who are you looking for?',
+      hintDescription: 'Results come from the provider selected at the top.',
     },
     artists: {
       title: 'My Artists',
@@ -68,6 +72,7 @@ export const translations = {
       sortLabel: 'Sort by',
       sortByFollowedAt: 'Followed date',
       sortByName: 'Name',
+      count: 'artists',
     },
     artistDetail: {
       title: 'Artist Details',
@@ -81,9 +86,8 @@ export const translations = {
       albums: 'Albums',
       singles: 'Singles / EPs',
       compilations: 'Compilations',
-      noAlbums: 'No albums found.',
-      noSingles: 'No singles or EPs found.',
-      noCompilations: 'No compilations found.',
+      noReleases: 'No releases found for this artist.',
+      releases: 'releases',
       notFound: 'Artist not found.',
     },
     release: {
@@ -97,6 +101,7 @@ export const translations = {
       markUnseen: 'Mark as not seen',
       markWanted: 'Add to download list',
       unmarkWanted: 'Remove from download list',
+      showArtist: 'Show artist',
     },
     provider: {
       spotify: 'Spotify',
@@ -117,9 +122,11 @@ export const translations = {
     actions: {
       follow: 'Follow',
       unfollow: 'Unfollow',
+      clear: 'Clear',
       syncInBackground: 'Sync is running in the background. Releases will appear shortly.',
     },
     language: {
+      label: 'Language',
       switchToGerman: 'Deutsch',
       switchToEnglish: 'English',
     },
@@ -163,6 +170,7 @@ export const translations = {
       statusFailed: 'Fehlgeschlagen',
       statusError: 'Fehler',
       statusNotDownloadable: 'Nur Deezer',
+      browseReleases: 'Releases ansehen',
     },
     dashboard: {
       title: 'Neueste Releases',
@@ -179,6 +187,7 @@ export const translations = {
       showSeen: 'Gesehene anzeigen',
       unseenCount: 'offen',
       allSeen: 'Alle Releases dieser Woche sind als gesehen markiert.',
+      findArtists: 'Artists finden',
     },
     search: {
       title: 'Artist-Suche',
@@ -187,6 +196,8 @@ export const translations = {
       placeholder: 'Artist-Namen eingeben...',
       noResults: 'Keine Artists gefunden.',
       loading: 'Artists werden gesucht...',
+      hintTitle: 'Nach wem suchst du?',
+      hintDescription: 'Die Ergebnisse kommen vom oben ausgewählten Provider.',
     },
     artists: {
       title: 'Meine Artists',
@@ -200,6 +211,7 @@ export const translations = {
       sortLabel: 'Sortieren nach',
       sortByFollowedAt: 'Gefolgt seit',
       sortByName: 'Name',
+      count: 'Artists',
     },
     artistDetail: {
       title: 'Artist-Details',
@@ -213,9 +225,8 @@ export const translations = {
       albums: 'Alben',
       singles: 'Singles / EPs',
       compilations: 'Kompilationen',
-      noAlbums: 'Keine Alben gefunden.',
-      noSingles: 'Keine Singles oder EPs gefunden.',
-      noCompilations: 'Keine Kompilationen gefunden.',
+      noReleases: 'Für diesen Artist wurden keine Releases gefunden.',
+      releases: 'Releases',
       notFound: 'Artist nicht gefunden.',
     },
     release: {
@@ -229,6 +240,7 @@ export const translations = {
       markUnseen: 'Als ungesehen markieren',
       markWanted: 'Zur Download-Liste hinzufügen',
       unmarkWanted: 'Von der Download-Liste entfernen',
+      showArtist: 'Artist anzeigen',
     },
     provider: {
       spotify: 'Spotify',
@@ -249,9 +261,11 @@ export const translations = {
     actions: {
       follow: 'Folgen',
       unfollow: 'Entfolgen',
+      clear: 'Leeren',
       syncInBackground: 'Sync läuft im Hintergrund. Releases erscheinen in Kürze.',
     },
     language: {
+      label: 'Sprache',
       switchToGerman: 'Deutsch',
       switchToEnglish: 'English',
     },

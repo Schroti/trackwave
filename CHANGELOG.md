@@ -1,3 +1,5 @@
+- Added a Trackwave logo (wave with an amber dot) used as navbar mark, favicon (SVG/ICO), Apple touch icon and web manifest icons.
+- Reworked the UI on top of semantic light/dark color tokens and shared button/card classes, fixing dark mode controls that were unreadable (white icon buttons, faint nav links, MusicBrainz pill), loading the Manrope/Sora fonts self-hosted, adding a phone bottom tab bar, square release covers with image placeholders, locale-aware dates, skeleton loading states, an artist grid on My Artists and a persisted language choice.
 - Fixed local development ignoring the project-root `.env` (the dev server runs inside `server/`); env loading now happens once before any module reads configuration.
 - Added a download list: releases can be picked from any release card ("seen" is set automatically) and are listed on a new Downloads page with their MusicBrainz status.
 - Added deemix integration (`DEEMIX_URL`, `DEEMIX_ARL`): "Download all" queues every picked Deezer release in deemix, with live queue status/progress and a "remove finished" action.

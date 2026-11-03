@@ -15,7 +15,7 @@ export function ReleaseTypeTag({ type }: ReleaseTypeTagProps) {
   const { t } = useLanguage()
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${colorByType[type]}`}>
+    <span className={`chip shadow-sm ${colorByType[type]}`}>
       {t(`release.${type}`)}
     </span>
   )

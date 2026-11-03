@@ -1,12 +1,15 @@
 import { useLanguage } from '../../contexts/LanguageContext'
+import { Spinner } from './Spinner'
+import { IconPlus } from './icons'
 
 interface FollowButtonProps {
   isFollowing: boolean
   onClick: () => void
   isLoading?: boolean
+  size?: 'sm' | 'md'
 }
 
-export function FollowButton({ isFollowing, onClick, isLoading = false }: FollowButtonProps) {
+export function FollowButton({ isFollowing, onClick, isLoading = false, size = 'md' }: FollowButtonProps) {
   const { t } = useLanguage()
 
   return (
@@ -14,16 +17,11 @@ export function FollowButton({ isFollowing, onClick, isLoading = false }: Follow
       type="button"
       onClick={onClick}
       disabled={isLoading}
-      className={`rounded-full px-4 py-2 text-sm font-bold transition ${
-        isFollowing
-          ? 'bg-slate-900 text-white hover:bg-slate-700'
-          : 'bg-cyan-500 text-white hover:bg-cyan-400'
-      } ${isLoading ? 'cursor-not-allowed opacity-80' : ''}`}
+      aria-pressed={isFollowing}
+      className={`btn ${size === 'sm' ? 'btn-sm' : ''} ${isFollowing ? 'btn-outline' : 'btn-primary'}`}
     >
-      <span className="inline-flex items-center gap-2">
-        {isLoading ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" /> : null}
-        {isFollowing ? t('actions.unfollow') : t('actions.follow')}
-      </span>
+      {isLoading ? <Spinner className="h-3.5 w-3.5" /> : isFollowing ? null : <IconPlus />}
+      {isFollowing ? t('actions.unfollow') : t('actions.follow')}
     </button>
   )
 }

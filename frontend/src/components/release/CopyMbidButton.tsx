@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { copyToClipboard } from '../../utils/clipboard'
+import { IconCheck, IconCopy } from '../ui/icons'
 
 interface CopyMbidButtonProps {
   mbid: string
@@ -38,18 +39,9 @@ export function CopyMbidButton({ mbid }: CopyMbidButtonProps) {
       }}
       aria-label={label}
       title={label}
-      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark-border-primary"
+      className="icon-btn"
     >
-      {copied ? (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-emerald-600" aria-hidden="true">
-          <path d="m5 13 4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15V6a2 2 0 0 1 2-2h9" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
+      {copied ? <IconCheck className="text-emerald-600 dark:text-emerald-400" /> : <IconCopy />}
     </button>
   )
 }
