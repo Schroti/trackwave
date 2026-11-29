@@ -7,7 +7,10 @@ interface LibraryStoreState {
   mbids: Set<string>
   // Normalized album title → normalized album artists with that title.
   artistsByTitle: Map<string, string[]>
+  loadedAt: number
   hydrate: () => Promise<void>
+  // Reloads only if the last load is older than maxAgeMs, e.g. on every page change.
+  refresh: (maxAgeMs: number) => Promise<void>
 }
 
 // Case, accents, punctuation and "(feat. …)" differ between Deezer and the tags beets writes.
@@ -48,11 +51,15 @@ export function isReleaseInLibrary(state: LibraryStoreState, release: Release, m
   return (state.artistsByTitle.get(normalize(release.title)) ?? []).some((candidate) => artistsOverlap(candidate, artist))
 }
 
-export const useLibraryStore = create<LibraryStoreState>()((set) => ({
+export const useLibraryStore = create<LibraryStoreState>()((set, get) => ({
   configured: false,
   mbids: new Set(),
   artistsByTitle: new Map(),
+  loadedAt: 0,
   hydrate: async () => {
+    // Set up front, so page changes while this request runs don't start another one.
+    set({ loadedAt: Date.now() })
+
     try {
       const { configured, albums } = await fetchLibraryAlbums()
 
@@ -63,6 +70,11 @@ export const useLibraryStore = create<LibraryStoreState>()((set) => ({
       })
     } catch {
       // Navidrome being unreachable only means no library badges.
+    }
+  },
+  refresh: async (maxAgeMs) => {
+    if (Date.now() - get().loadedAt >= maxAgeMs) {
+      await get().hydrate()
     }
   },
 }))

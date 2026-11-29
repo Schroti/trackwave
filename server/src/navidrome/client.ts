@@ -11,8 +11,9 @@ const PASSWORD_SETTING = 'navidrome.password'
 const REQUEST_TIMEOUT_MS = 15_000
 const ALBUM_PAGE_SIZE = 500
 const ALBUM_INDEX_TTL_MS = Number(process.env.NAVIDROME_ALBUM_INDEX_TTL_MS ?? 10 * 60 * 1000)
-// Navidrome finishes a scan of a few new files quickly; reload the album list after that.
-const RESCAN_REFRESH_DELAY_MS = 60_000
+const SCAN_STATUS_POLL_MS = 3_000
+// A full rescan of a large library can take a while; past this the album list is reloaded anyway.
+const SCAN_WAIT_MAX_MS = 15 * 60 * 1000
 
 export interface NavidromeSettings {
   url: string
@@ -49,6 +50,7 @@ interface SubsonicResponse {
     status: 'ok' | 'failed'
     error?: { code: number; message: string }
     albumList2?: { album?: SubsonicAlbum[] }
+    scanStatus?: { scanning?: boolean }
   }
 }
 
@@ -195,9 +197,33 @@ export async function startNavidromeScan(): Promise<void> {
     return
   }
 
-  await subsonicRequest('startScan')
+  const body = await subsonicRequest('startScan')
 
-  setTimeout(() => {
+  if (body.scanStatus?.scanning === false) {
     albumIndex = null
-  }, RESCAN_REFRESH_DELAY_MS)
+    return
+  }
+
+  void dropAlbumIndexAfterScan()
+}
+
+// The album list is only reloaded once Navidrome has the new files, not on a fixed delay.
+async function dropAlbumIndexAfterScan(): Promise<void> {
+  const deadline = Date.now() + SCAN_WAIT_MAX_MS
+
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, SCAN_STATUS_POLL_MS))
+
+    try {
+      const body = await subsonicRequest('getScanStatus')
+
+      if (!body.scanStatus?.scanning) {
+        break
+      }
+    } catch {
+      break
+    }
+  }
+
+  albumIndex = null
 }

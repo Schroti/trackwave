@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Layout } from './components/layout/Layout'
 import { ArtistDetail } from './pages/ArtistDetail'
 import { Dashboard } from './pages/Dashboard'
@@ -12,18 +12,32 @@ import { useWantedReleasesStore } from './store/useWantedReleasesStore'
 import { Downloads } from './pages/Downloads'
 import { Settings } from './pages/Settings'
 
+// Imports land in Navidrome while the app is open, so the library list is reloaded on page
+// changes and when the tab comes back into focus, at most this often.
+const LIBRARY_REFRESH_INTERVAL_MS = 30_000
+
 function App() {
+  const { pathname } = useLocation()
   const hydrate = useArtistStore((state) => state.hydrate)
   const hydrateSeenReleases = useSeenReleasesStore((state) => state.hydrate)
   const refreshWantedReleases = useWantedReleasesStore((state) => state.refresh)
-  const hydrateLibrary = useLibraryStore((state) => state.hydrate)
+  const refreshLibrary = useLibraryStore((state) => state.refresh)
 
   useEffect(() => {
     void hydrate()
     void hydrateSeenReleases()
     void refreshWantedReleases()
-    void hydrateLibrary()
-  }, [hydrate, hydrateSeenReleases, refreshWantedReleases, hydrateLibrary])
+  }, [hydrate, hydrateSeenReleases, refreshWantedReleases])
+
+  useEffect(() => {
+    void refreshLibrary(LIBRARY_REFRESH_INTERVAL_MS)
+  }, [pathname, refreshLibrary])
+
+  useEffect(() => {
+    const handleFocus = () => void refreshLibrary(LIBRARY_REFRESH_INTERVAL_MS)
+    window.addEventListener('focus', handleFocus)
+    return () => window.removeEventListener('focus', handleFocus)
+  }, [refreshLibrary])
 
   return (
     <Layout>
