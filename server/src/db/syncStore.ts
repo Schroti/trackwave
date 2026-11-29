@@ -452,11 +452,23 @@ export function unmarkReleaseSeen(provider: ProviderId, releaseId: string): void
   database.prepare('DELETE FROM seen_releases WHERE provider = ? AND release_id = ?').run(provider, releaseId)
 }
 
+export type WantedReleaseImportStatus = 'imported' | 'failed'
+
+export interface WantedReleaseImport {
+  status: WantedReleaseImportStatus
+  message: string | null
+  path: string | null
+  mbid: string | null
+  attemptedAt: string
+}
+
 export interface WantedRelease {
   release: Release
   addedAt: string
   queuedAt: string | null
   lastError: string | null
+  // Last beets import attempt, null while none was made.
+  import: WantedReleaseImport | null
 }
 
 interface WantedReleaseRow {
@@ -464,12 +476,36 @@ interface WantedReleaseRow {
   added_at: string
   queued_at: string | null
   last_error: string | null
+  import_status: WantedReleaseImportStatus | null
+  import_message: string | null
+  import_path: string | null
+  import_mbid: string | null
+  import_attempted_at: string | null
+}
+
+function toWantedReleaseImport(row: WantedReleaseRow): WantedReleaseImport | null {
+  if (!row.import_status || !row.import_attempted_at) {
+    return null
+  }
+
+  return {
+    status: row.import_status,
+    message: row.import_message,
+    path: row.import_path,
+    mbid: row.import_mbid,
+    attemptedAt: row.import_attempted_at,
+  }
 }
 
 export function getWantedReleases(): WantedRelease[] {
   const database = ensureDb()
   const rows = database
-    .prepare('SELECT payload_json, added_at, queued_at, last_error FROM wanted_releases ORDER BY added_at ASC')
+    .prepare(
+      `SELECT payload_json, added_at, queued_at, last_error,
+              import_status, import_message, import_path, import_mbid, import_attempted_at
+       FROM wanted_releases
+       ORDER BY added_at ASC`,
+    )
     .all() as WantedReleaseRow[]
 
   return rows
@@ -477,7 +513,13 @@ export function getWantedReleases(): WantedRelease[] {
       const release = safeJsonParse<Release>(row.payload_json)
 
       return release
-        ? { release, addedAt: row.added_at, queuedAt: row.queued_at, lastError: row.last_error }
+        ? {
+            release,
+            addedAt: row.added_at,
+            queuedAt: row.queued_at,
+            lastError: row.last_error,
+            import: toWantedReleaseImport(row),
+          }
         : null
     })
     .filter((value): value is WantedRelease => value !== null)
@@ -509,6 +551,29 @@ export function markWantedReleaseQueued(provider: ProviderId, releaseId: string,
        WHERE provider = ? AND release_id = ?`,
     )
     .run(error, new Date().toISOString(), error, provider, releaseId)
+}
+
+export function setWantedReleaseImport(
+  provider: ProviderId,
+  releaseId: string,
+  result: Omit<WantedReleaseImport, 'attemptedAt'> | null,
+): void {
+  const database = ensureDb()
+  database
+    .prepare(
+      `UPDATE wanted_releases
+       SET import_status = ?, import_message = ?, import_path = ?, import_mbid = ?, import_attempted_at = ?
+       WHERE provider = ? AND release_id = ?`,
+    )
+    .run(
+      result?.status ?? null,
+      result?.message ?? null,
+      result?.path ?? null,
+      result?.mbid ?? null,
+      result ? new Date().toISOString() : null,
+      provider,
+      releaseId,
+    )
 }
 
 export function getSetting(key: string): string | null {

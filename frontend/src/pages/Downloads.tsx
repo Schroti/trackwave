@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
+import { useMusicbrainzStatus } from '../hooks/useMusicbrainzStatus'
+import { BeetsStatus } from '../components/beets/BeetsStatus'
 import { DeemixStatus } from '../components/deemix/DeemixStatus'
 import { ReleaseMusicbrainzActions } from '../components/release/ReleaseMusicbrainzActions'
 import { ReleaseTypeTag } from '../components/release/ReleaseTypeTag'
@@ -9,14 +11,44 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Notice } from '../components/ui/Notice'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Spinner } from '../components/ui/Spinner'
-import { IconCheck, IconDownload, IconMusic, IconSettings, IconX } from '../components/ui/icons'
-import type { WantedReleaseItem } from '../services/api'
+import {
+  IconCheck,
+  IconCopy,
+  IconDownload,
+  IconMusic,
+  IconRefresh,
+  IconSettings,
+  IconX,
+} from '../components/ui/icons'
+import type { WantedReleaseImport, WantedReleaseItem } from '../services/api'
 import { useWantedReleasesStore } from '../store/useWantedReleasesStore'
+import { copyToClipboard } from '../utils/clipboard'
 
 const ACTIVE_POLL_INTERVAL_MS = 4000
 
 function isActive(item: WantedReleaseItem): boolean {
-  return item.download?.status === 'inQueue' || item.download?.status === 'downloading'
+  return (
+    item.download?.status === 'inQueue' ||
+    item.download?.status === 'downloading' ||
+    item.import?.status === 'pending' ||
+    item.import?.status === 'importing'
+  )
+}
+
+// What to type into the beets web terminal when the automatic import didn't go through.
+function importCommand(entry: WantedReleaseImport): string | null {
+  if (!entry.path) {
+    return null
+  }
+
+  const quotedPath = `'${entry.path.replace(/'/g, `'\\''`)}'`
+  return entry.mbid ? `beet import --search-id ${entry.mbid} ${quotedPath}` : `beet import ${quotedPath}`
+}
+
+// The last line of beets' output usually says why it skipped a release.
+function lastLine(text: string | null): string | null {
+  const lines = (text ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
+  return lines.at(-1) ?? null
 }
 
 const chipTones = {
@@ -28,7 +60,29 @@ const chipTones = {
   danger: 'bg-red-500/15 text-red-700 dark:text-red-300',
 }
 
+function importChip(entry: WantedReleaseImport, t: (key: string) => string): { label: string; tone: keyof typeof chipTones } {
+  switch (entry.status) {
+    case 'waitingForMbid':
+      return { label: t('downloads.importWaitingForMbid'), tone: 'warning' }
+    case 'pending':
+      return { label: t('downloads.importPending'), tone: 'info' }
+    case 'importing':
+      return { label: t('downloads.importImporting'), tone: 'accent' }
+    case 'imported':
+      return { label: t('downloads.importImported'), tone: 'success' }
+    case 'failed':
+      return { label: t('downloads.importFailed'), tone: 'danger' }
+    case 'incomplete':
+      return { label: t('downloads.importIncomplete'), tone: 'warning' }
+  }
+}
+
 function statusChip(item: WantedReleaseItem, t: (key: string) => string): { label: string; tone: keyof typeof chipTones } {
+  // Once the download is through, the import state is the more useful one.
+  if (item.import) {
+    return importChip(item.import, t)
+  }
+
   if (!item.downloadable) {
     return { label: t('downloads.statusNotDownloadable'), tone: 'neutral' }
   }
@@ -66,9 +120,28 @@ function statusChip(item: WantedReleaseItem, t: (key: string) => string): { labe
 function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
   const { t } = useLanguage()
   const remove = useWantedReleasesStore((state) => state.remove)
+  const retryImport = useWantedReleasesStore((state) => state.retryImport)
+  const [isCopied, setIsCopied] = useState(false)
   const { release } = item
+  const musicbrainz = useMusicbrainzStatus(release.externalUrl, 'release', true)
   const chip = statusChip(item, t)
   const isDownloading = item.download?.status === 'downloading'
+  const needsManualImport = item.import && ['failed', 'incomplete', 'waitingForMbid'].includes(item.import.status)
+  const command = needsManualImport && item.import ? importCommand(item.import) : null
+  const importProblem = item.import?.status === 'failed' ? lastLine(item.import.message) : null
+
+  const handleCopyCommand = async () => {
+    if (!command) {
+      return
+    }
+
+    if (await copyToClipboard(command)) {
+      setIsCopied(true)
+      setTimeout(() => setIsCopied(false), 1500)
+    } else {
+      window.prompt(t('downloads.copyImportCommand'), command)
+    }
+  }
 
   return (
     <article className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-3">
@@ -99,9 +172,17 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
             />
           </div>
         ) : null}
+        {importProblem ? (
+          <p className="mt-1 truncate text-xs text-red-700 dark:text-red-300" title={item.import?.message ?? undefined}>
+            {importProblem}
+          </p>
+        ) : null}
       </div>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-        <span className={`chip mr-1 ${chipTones[chip.tone]}`} title={item.lastError ?? undefined}>
+        <span
+          className={`chip mr-1 ${chipTones[chip.tone]}`}
+          title={(item.import ? item.import.message : item.lastError) ?? undefined}
+        >
           {isActive(item) ? (
             <Spinner className="h-3 w-3" />
           ) : chip.tone === 'success' ? (
@@ -119,7 +200,29 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
         >
           <img src="/icons/deezer.svg" alt="" aria-hidden="true" />
         </a>
-        <ReleaseMusicbrainzActions release={release} enabled />
+        <ReleaseMusicbrainzActions release={release} musicbrainz={musicbrainz} />
+        {command ? (
+          <button
+            type="button"
+            onClick={() => void handleCopyCommand()}
+            aria-label={t('downloads.copyImportCommand')}
+            title={isCopied ? t('musicbrainz.copied') : `${t('downloads.copyImportCommand')}: ${command}`}
+            className="icon-btn"
+          >
+            {isCopied ? <IconCheck /> : <IconCopy />}
+          </button>
+        ) : null}
+        {item.import?.status === 'failed' ? (
+          <button
+            type="button"
+            onClick={() => void retryImport(release)}
+            aria-label={t('downloads.retryImport')}
+            title={t('downloads.retryImport')}
+            className="icon-btn"
+          >
+            <IconRefresh />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => void remove(release)}
@@ -138,6 +241,7 @@ export function Downloads() {
   const { t } = useLanguage()
   const items = useWantedReleasesStore((state) => state.items)
   const deemix = useWantedReleasesStore((state) => state.deemix)
+  const beets = useWantedReleasesStore((state) => state.beets)
   const isLoaded = useWantedReleasesStore((state) => state.isLoaded)
   const isDownloading = useWantedReleasesStore((state) => state.isDownloading)
   const refresh = useWantedReleasesStore((state) => state.refresh)
@@ -146,14 +250,17 @@ export function Downloads() {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
 
   const pendingCount = items.filter((item) => item.downloadable && !item.download).length
-  const completedCount = items.filter((item) => item.download?.status === 'completed').length
+  // With beets imports a release is only done once it is in the library.
+  const completedCount = items.filter((item) =>
+    beets?.configured ? item.import?.status === 'imported' : item.download?.status === 'completed',
+  ).length
   const hasActive = items.some(isActive)
 
   useEffect(() => {
     void refresh()
   }, [refresh])
 
-  // Poll only while deemix is working on something from this list.
+  // Poll only while deemix or beets is working on something from this list.
   useEffect(() => {
     if (!hasActive) {
       return
@@ -215,6 +322,7 @@ export function Downloads() {
       >
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <DeemixStatus deemix={deemix} />
+          <BeetsStatus beets={beets} />
           {deemix && !deemix.loggedIn ? (
             <Link to="/settings" className="btn btn-sm btn-outline">
               <IconSettings />

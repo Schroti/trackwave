@@ -1,5 +1,5 @@
 import { useLanguage } from '../../contexts/LanguageContext'
-import { useMusicbrainzStatus } from '../../hooks/useMusicbrainzStatus'
+import type { UseMusicbrainzStatusResult } from '../../hooks/useMusicbrainzStatus'
 import type { Release } from '../../types'
 import { buildHarmonyReleaseLink } from '../../utils/harmonyLink'
 import { buildMusicbrainzReleaseViewLink } from '../../utils/musicbrainzViewLink'
@@ -9,14 +9,15 @@ import { MusicbrainzRecheckButton } from './MusicbrainzRecheckButton'
 
 interface ReleaseMusicbrainzActionsProps {
   release: Release
-  enabled: boolean
+  // From useMusicbrainzStatus in the parent, which also needs the MBID (e.g. for the library badge).
+  musicbrainz: UseMusicbrainzStatusResult
 }
 
 // Missing → Harmony link; found by barcode only → MB link marked as unlinked; found → MB link.
 // Plus copy-MBID and a cache-bypassing recheck while the release isn't properly linked yet.
-export function ReleaseMusicbrainzActions({ release, enabled }: ReleaseMusicbrainzActionsProps) {
+export function ReleaseMusicbrainzActions({ release, musicbrainz }: ReleaseMusicbrainzActionsProps) {
   const { t } = useLanguage()
-  const { status, isRechecking, recheck } = useMusicbrainzStatus(release.externalUrl, 'release', enabled)
+  const { status, isRechecking, recheck } = musicbrainz
   const isLinked = status?.found === true && status.matchedBy !== 'barcode'
 
   return (

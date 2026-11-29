@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getMusicbrainzStatus, type MusicbrainzStatus } from '../services/api'
 
-interface UseMusicbrainzStatusResult {
+export interface UseMusicbrainzStatusResult {
   status: MusicbrainzStatus | null
   isRechecking: boolean
   recheck: () => Promise<void>

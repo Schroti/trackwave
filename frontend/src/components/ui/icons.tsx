@@ -230,3 +230,13 @@ export function IconKey(props: IconProps) {
     </Icon>
   )
 }
+
+export function IconLibrary(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4v16M8 4v16" />
+      <path d="m12.5 4.5 4 15.5" />
+      <path d="M17 4l3.5 14.5" />
+    </Icon>
+  )
+}

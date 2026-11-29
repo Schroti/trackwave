@@ -1,0 +1,2 @@
+# Run inside Linux containers, so they must keep LF line endings on Windows checkouts too.
+deploy/beets/* text eol=lf

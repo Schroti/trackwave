@@ -172,10 +172,36 @@ export interface WantedReleaseItem {
     failed: number
     size: number
   } | null
+  // null while there is nothing to import yet, or when no beets import API is set up.
+  import: WantedReleaseImport | null
+}
+
+export type WantedReleaseImportStatus =
+  | 'waitingForMbid'
+  | 'pending'
+  | 'importing'
+  | 'imported'
+  | 'failed'
+  | 'incomplete'
+
+export interface WantedReleaseImport {
+  status: WantedReleaseImportStatus
+  message: string | null
+  // Folder and MBID as the beets container sees them.
+  path: string | null
+  mbid: string | null
+}
+
+export interface BeetsConnectionStatus {
+  configured: boolean
+  reachable: boolean
+  busy?: boolean
+  error?: string
 }
 
 export interface WantedReleasesResponse {
   deemix: DeemixConnectionStatus
+  beets: BeetsConnectionStatus
   items: WantedReleaseItem[]
 }
 
@@ -209,6 +235,12 @@ export async function downloadWantedReleases(): Promise<Array<{ releaseId: strin
   const response = await fetch('/api/wanted/download', { method: 'POST' })
   const data = await parseResponse<{ results: Array<{ releaseId: string; ok: boolean; error?: string }> }>(response)
   return data.results
+}
+
+export async function retryWantedReleaseImport(releaseId: string, provider: MusicProvider): Promise<void> {
+  const params = new URLSearchParams({ provider })
+  const response = await fetch(`/api/wanted/${releaseId}/import?${params.toString()}`, { method: 'POST' })
+  await parseResponse<{ started: boolean }>(response)
 }
 
 export async function clearCompletedWantedReleases(): Promise<number> {
@@ -251,4 +283,92 @@ export async function saveDeemixSettings(update: {
 export async function fetchDeemixStatus(): Promise<DeemixConnectionStatus> {
   const response = await fetch('/api/settings/deemix/status')
   return parseResponse<DeemixConnectionStatus>(response)
+}
+
+export interface BeetsSettings {
+  url: string
+  urlSource: DeemixSettingSource
+  deemixDir: string
+  deemixDirSource: DeemixSettingSource
+}
+
+export async function fetchBeetsSettings(): Promise<BeetsSettings> {
+  const response = await fetch('/api/settings/beets')
+  return parseResponse<BeetsSettings>(response)
+}
+
+// undefined keeps a value, null removes the saved one (falling back to the server environment).
+export async function saveBeetsSettings(update: {
+  url?: string | null
+  deemixDir?: string | null
+}): Promise<{ settings: BeetsSettings; connection: BeetsConnectionStatus }> {
+  const response = await fetch('/api/settings/beets', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(update),
+  })
+
+  return parseResponse<{ settings: BeetsSettings; connection: BeetsConnectionStatus }>(response)
+}
+
+export async function fetchBeetsStatus(): Promise<BeetsConnectionStatus> {
+  const response = await fetch('/api/settings/beets/status')
+  return parseResponse<BeetsConnectionStatus>(response)
+}
+
+export interface NavidromeSettings {
+  url: string
+  urlSource: DeemixSettingSource
+  user: string
+  userSource: DeemixSettingSource
+  passwordSet: boolean
+  passwordSource: DeemixSettingSource
+}
+
+export interface NavidromeConnectionStatus {
+  configured: boolean
+  reachable: boolean
+  albumCount?: number
+  error?: string
+}
+
+export async function fetchNavidromeSettings(): Promise<NavidromeSettings> {
+  const response = await fetch('/api/settings/navidrome')
+  return parseResponse<NavidromeSettings>(response)
+}
+
+// undefined keeps a value, null removes the saved one (falling back to the server environment).
+export async function saveNavidromeSettings(update: {
+  url?: string | null
+  user?: string | null
+  password?: string | null
+}): Promise<{ settings: NavidromeSettings; connection: NavidromeConnectionStatus }> {
+  const response = await fetch('/api/settings/navidrome', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(update),
+  })
+
+  return parseResponse<{ settings: NavidromeSettings; connection: NavidromeConnectionStatus }>(response)
+}
+
+export async function fetchNavidromeStatus(): Promise<NavidromeConnectionStatus> {
+  const response = await fetch('/api/settings/navidrome/status')
+  return parseResponse<NavidromeConnectionStatus>(response)
+}
+
+export interface LibraryAlbum {
+  id: string
+  name: string
+  artist: string
+  mbid: string | null
+}
+
+export async function fetchLibraryAlbums(): Promise<{ configured: boolean; albums: LibraryAlbum[] }> {
+  const response = await fetch('/api/library/albums')
+  return parseResponse<{ configured: boolean; albums: LibraryAlbum[] }>(response)
 }

@@ -3,12 +3,15 @@ import cors from 'cors'
 import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import libraryRoutes from './routes/library.js'
 import musicRoutes from './routes/music.js'
 import musicbrainzRoutes from './routes/musicbrainz.js'
 import settingsRoutes from './routes/settings.js'
 import wantedRoutes from './routes/wanted.js'
+import { startNavidromeScan } from './navidrome/client.js'
 import { startNightlyScheduler } from './sync/nightlyScheduler.js'
 import { recoverInterruptedSyncs, startSyncRetryTimer } from './sync/syncQueue.js'
+import { onReleasesImported, startImportWorker } from './wanted/importWorker.js'
 
 const app = express()
 const port = Number(process.env.PORT ?? 8787)
@@ -28,6 +31,7 @@ app.use('/api', musicRoutes)
 app.use('/api/musicbrainz', musicbrainzRoutes)
 app.use('/api/wanted', wantedRoutes)
 app.use('/api/settings', settingsRoutes)
+app.use('/api/library', libraryRoutes)
 
 if (isProduction) {
   const __filename = fileURLToPath(import.meta.url)
@@ -45,6 +49,13 @@ recoverInterruptedSyncs()
 app.listen(port, () => {
   startNightlyScheduler()
   startSyncRetryTimer()
+  startImportWorker()
+  onReleasesImported(() => {
+    startNavidromeScan().catch((error: unknown) => {
+      // eslint-disable-next-line no-console
+      console.error('Navidrome scan could not be started:', error)
+    })
+  })
 
   // eslint-disable-next-line no-console
   console.log(`Trackwave server listening on port ${port}`)

@@ -2,13 +2,14 @@
 // login via ARL, then addToQueue/getQueue. deemix keeps one Deezer login per session, so this
 // module holds a single session for the whole Trackwave server.
 
-import { getSetting, setSetting } from '../db/syncStore.js'
+import { setSetting } from '../db/syncStore.js'
+import { resolveSetting, type SettingSource } from '../settingValue.js'
 
 const DEEMIX_REQUEST_TIMEOUT_MS = 15_000
 const URL_SETTING = 'deemix.url'
 const ARL_SETTING = 'deemix.arl'
 
-export type DeemixSettingSource = 'settings' | 'env' | 'none'
+export type DeemixSettingSource = SettingSource
 
 interface DeemixConfig {
   url: string
@@ -16,18 +17,6 @@ interface DeemixConfig {
   // Optional when deemix runs with DEEMIX_SINGLE_USER and already has a stored login.
   arl: string
   arlSource: DeemixSettingSource
-}
-
-// Values saved in the settings page win over DEEMIX_URL / DEEMIX_ARL from the environment.
-function resolveSetting(key: string, envValue: string | undefined): { value: string; source: DeemixSettingSource } {
-  const stored = getSetting(key)?.trim()
-
-  if (stored) {
-    return { value: stored, source: 'settings' }
-  }
-
-  const fromEnv = (envValue ?? '').trim()
-  return fromEnv ? { value: fromEnv, source: 'env' } : { value: '', source: 'none' }
 }
 
 function getDeemixConfig(): DeemixConfig {
@@ -87,6 +76,8 @@ export interface DeemixQueueItem {
   downloaded: number
   failed: number
   size: number
+  // Folder deemix wrote the release to, as seen inside the deemix container.
+  albumPath?: string
 }
 
 export interface DeemixConnectionStatus {
@@ -113,9 +104,18 @@ interface DeemixAddToQueueResponse {
   errid?: string
 }
 
+type RawDeemixQueueItem = Partial<Omit<DeemixQueueItem, 'id' | 'albumPath'>> & {
+  id?: string | number
+  files?: Array<{ albumPath?: string; path?: string }>
+}
+
 interface DeemixQueueResponse {
-  queue?: Record<string, Partial<DeemixQueueItem> & { id?: string | number }>
-  current?: Partial<DeemixQueueItem> & { id?: string | number }
+  queue?: Record<string, RawDeemixQueueItem>
+  current?: RawDeemixQueueItem
+}
+
+interface DeemixSettingsResponse {
+  settings?: { downloadLocation?: string }
 }
 
 // deemix answered, but the login itself didn't work (as opposed to deemix being unreachable).
@@ -237,7 +237,13 @@ export async function addToDeemixQueue(url: string): Promise<void> {
   }
 }
 
-function toQueueItem(raw: Partial<DeemixQueueItem> & { id?: string | number }): DeemixQueueItem | null {
+// Every file of a release shares its album folder (multi-disc releases add "CD n" below it).
+function getAlbumPath(raw: RawDeemixQueueItem): string | undefined {
+  const [file] = raw.files ?? []
+  return file?.albumPath || (file?.path ? file.path.slice(0, file.path.lastIndexOf('/')) : undefined)
+}
+
+function toQueueItem(raw: RawDeemixQueueItem): DeemixQueueItem | null {
   if (!raw.uuid || raw.id === undefined || !raw.status) {
     return null
   }
@@ -251,6 +257,7 @@ function toQueueItem(raw: Partial<DeemixQueueItem> & { id?: string | number }): 
     downloaded: Number(raw.downloaded ?? 0),
     failed: Number(raw.failed ?? 0),
     size: Number(raw.size ?? 0),
+    albumPath: getAlbumPath(raw),
   }
 }
 
@@ -306,4 +313,16 @@ export async function getDeemixState(): Promise<{
 
     return { connection: { configured: true, reachable, loggedIn: false, error: message }, queue: new Map() }
   }
+}
+
+// deemix's own download folder, so album paths can be translated to another container's mounts.
+export async function getDeemixDownloadLocation(): Promise<string> {
+  const response = await deemixRequest<DeemixSettingsResponse>('/api/getSettings')
+  const location = response.settings?.downloadLocation?.trim()
+
+  if (!location) {
+    throw new Error('deemix did not report its download folder.')
+  }
+
+  return location.replace(/\/+$/, '') || '/'
 }

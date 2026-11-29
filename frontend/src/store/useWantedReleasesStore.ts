@@ -5,6 +5,8 @@ import {
   downloadWantedReleases,
   fetchWantedReleases,
   removeWantedRelease,
+  retryWantedReleaseImport,
+  type BeetsConnectionStatus,
   type DeemixConnectionStatus,
   type WantedReleaseItem,
 } from '../services/api'
@@ -14,6 +16,7 @@ import { seenKey, useSeenReleasesStore } from './useSeenReleasesStore'
 interface WantedReleasesStoreState {
   items: WantedReleaseItem[]
   deemix: DeemixConnectionStatus | null
+  beets: BeetsConnectionStatus | null
   isLoaded: boolean
   isDownloading: boolean
   isWanted: (release: Release) => boolean
@@ -21,6 +24,7 @@ interface WantedReleasesStoreState {
   remove: (release: Release) => Promise<void>
   downloadAll: () => Promise<Array<{ releaseId: string; ok: boolean; error?: string }>>
   clearCompleted: () => Promise<void>
+  retryImport: (release: Release) => Promise<void>
   refresh: () => Promise<void>
 }
 
@@ -36,12 +40,14 @@ function toPendingItem(release: Release): WantedReleaseItem {
     lastError: null,
     downloadable: release.provider === 'deezer',
     download: null,
+    import: null,
   }
 }
 
 export const useWantedReleasesStore = create<WantedReleasesStoreState>()((set, get) => ({
   items: [],
   deemix: null,
+  beets: null,
   isLoaded: false,
   isDownloading: false,
   isWanted: (release) => get().items.some((item) => isSameRelease(item, release)),
@@ -92,10 +98,14 @@ export const useWantedReleasesStore = create<WantedReleasesStoreState>()((set, g
     await clearCompletedWantedReleases()
     await get().refresh()
   },
+  retryImport: async (release) => {
+    await retryWantedReleaseImport(release.id, release.provider)
+    await get().refresh()
+  },
   refresh: async () => {
     try {
       const data = await fetchWantedReleases()
-      set({ items: data.items, deemix: data.deemix, isLoaded: true })
+      set({ items: data.items, deemix: data.deemix, beets: data.beets, isLoaded: true })
     } catch {
       // keep the last known list; the page shows the deemix state separately
     }

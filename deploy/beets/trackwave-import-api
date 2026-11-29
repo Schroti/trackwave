@@ -1,0 +1,5 @@
+#!/usr/bin/with-contenv bash
+# linuxserver custom service: Trackwave import API on port 8338 (see trackwave-import-api.py).
+# Runs as abc (PUID/PGID) like an interactive import, so imported files are owned by 1000:1000.
+export BEETSDIR=/config HOME=/config
+exec s6-setuidgid abc python3 /config/trackwave-import-api.py
