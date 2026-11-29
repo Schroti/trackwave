@@ -4,6 +4,7 @@ import { useLanguage } from '../contexts/LanguageContext'
 import { useMusicbrainzStatus } from '../hooks/useMusicbrainzStatus'
 import { BeetsStatus } from '../components/beets/BeetsStatus'
 import { DeemixStatus } from '../components/deemix/DeemixStatus'
+import { ReleaseLookup } from '../components/downloads/ReleaseLookup'
 import { ReleaseMusicbrainzActions } from '../components/release/ReleaseMusicbrainzActions'
 import { ReleaseTypeTag } from '../components/release/ReleaseTypeTag'
 import { Artwork } from '../components/ui/Artwork'
@@ -331,6 +332,8 @@ export function Downloads() {
           ) : null}
         </div>
       </PageHeader>
+
+      <ReleaseLookup />
 
       {result ? <Notice tone={result.ok ? 'success' : 'error'}>{result.message}</Notice> : null}
 

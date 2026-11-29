@@ -4,6 +4,7 @@ import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import libraryRoutes from './routes/library.js'
+import lookupRoutes from './routes/lookup.js'
 import musicRoutes from './routes/music.js'
 import musicbrainzRoutes from './routes/musicbrainz.js'
 import settingsRoutes from './routes/settings.js'
@@ -32,6 +33,7 @@ app.use('/api/musicbrainz', musicbrainzRoutes)
 app.use('/api/wanted', wantedRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/library', libraryRoutes)
+app.use('/api/lookup', lookupRoutes)
 
 if (isProduction) {
   const __filename = fileURLToPath(import.meta.url)

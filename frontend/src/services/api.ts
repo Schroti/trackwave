@@ -372,3 +372,29 @@ export async function fetchLibraryAlbums(): Promise<{ configured: boolean; album
   const response = await fetch('/api/library/albums')
   return parseResponse<{ configured: boolean; albums: LibraryAlbum[] }>(response)
 }
+
+export type ReleaseLookupKind = 'track' | 'album' | 'playlist' | 'search'
+
+export interface ReleaseLookupItem {
+  release: Release
+  // The songs that led to this release (linked track, playlist entries or search hits).
+  tracks: string[]
+}
+
+export interface ReleaseLookupResponse {
+  kind: ReleaseLookupKind
+  items: ReleaseLookupItem[]
+}
+
+// Resolves a pasted Deezer link (track, album, playlist, share link) or a song search to releases.
+export async function lookupReleases(query: string, signal?: AbortSignal): Promise<ReleaseLookupResponse> {
+  const params = new URLSearchParams({ q: query })
+  const response = await fetch(`/api/lookup?${params.toString()}`, { signal })
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { message?: string } | null
+    throw new Error(body?.message || `Request failed: ${response.status}`)
+  }
+
+  return response.json() as Promise<ReleaseLookupResponse>
+}

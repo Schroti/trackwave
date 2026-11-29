@@ -7,6 +7,8 @@ import {
 
 const DEFAULT_DEEZER_CACHE_TTL_MS = Number(process.env.DEEZER_CACHE_TTL_MS ?? 6 * 60 * 60 * 1000)
 const ARTIST_ALBUMS_MAX_AGE_MS = Number(process.env.DEEZER_ARTIST_ALBUMS_MAX_AGE_MS ?? 5 * 60 * 1000)
+// Playlists are edited while collecting songs, so a pasted playlist link should show its current state.
+const PLAYLIST_TRACKS_MAX_AGE_MS = 60 * 1000
 const MAX_DEEZER_RELEASES = Number(process.env.DEEZER_MAX_RELEASES ?? 500)
 const DEEZER_PAGE_LIMIT = 100
 const DEEZER_REQUEST_SLOT_MS = 100
@@ -254,6 +256,10 @@ function getFreshCacheMaxAge(path: string): number | undefined {
     return ARTIST_ALBUMS_MAX_AGE_MS
   }
 
+  if (/^\/playlist\/\d+\/tracks\?/.test(path)) {
+    return PLAYLIST_TRACKS_MAX_AGE_MS
+  }
+
   return undefined
 }
 
@@ -482,4 +488,101 @@ export async function fetchDeezerArtistReleases(artistId: string, limit: number 
   )
 
   return releases
+}
+
+// Release lookup for picking downloads without following the artist (pasted links and song search).
+
+export interface DeezerLookupRelease {
+  id: string
+  artistId: string
+  artistName: string
+  title: string
+  type: 'album' | 'single' | 'compilation'
+  releaseDate: string
+  releaseDatePrecision: 'year' | 'month' | 'day'
+  coverUrl: string
+  externalUrl: string
+  totalTracks: number
+}
+
+export interface DeezerTrackRef {
+  title: string
+  albumId: string
+}
+
+interface DeezerTrackResponse {
+  id: number
+  title: string
+  album?: { id: number }
+}
+
+interface DeezerPlaylistTracksResponse {
+  next?: string
+  data: Array<{ id: number; title: string; album?: { id: number } }>
+}
+
+const MAX_PLAYLIST_TRACKS = 500
+
+export async function fetchDeezerRelease(albumId: string): Promise<DeezerLookupRelease> {
+  const details = await deezerFetch<DeezerAlbumDetailResponse>(`/album/${encodeURIComponent(albumId)}`)
+  const releaseDate = details.release_date ?? '1970-01-01'
+
+  return {
+    id: String(details.id),
+    artistId: String(details.artist?.id ?? ''),
+    artistName: details.artist?.name ?? '',
+    title: details.title,
+    type: normalizeRecordType(details.record_type),
+    releaseDate,
+    releaseDatePrecision: parseReleaseDatePrecision(releaseDate),
+    coverUrl: resolveCoverUrl(details, {}),
+    externalUrl: details.link,
+    totalTracks: details.nb_tracks ?? 0,
+  }
+}
+
+export async function fetchDeezerTrack(trackId: string): Promise<DeezerTrackRef> {
+  const track = await deezerFetch<DeezerTrackResponse>(`/track/${encodeURIComponent(trackId)}`)
+
+  if (!track.album?.id) {
+    throw new Error(`Deezer track ${trackId} has no release.`)
+  }
+
+  return { title: track.title, albumId: String(track.album.id) }
+}
+
+export async function fetchDeezerPlaylistTracks(playlistId: string): Promise<DeezerTrackRef[]> {
+  const tracks: DeezerTrackRef[] = []
+  let index = 0
+
+  while (tracks.length < MAX_PLAYLIST_TRACKS) {
+    const page = await deezerFetch<DeezerPlaylistTracksResponse>(
+      `/playlist/${encodeURIComponent(playlistId)}/tracks?index=${index}&limit=${DEEZER_PAGE_LIMIT}`,
+    )
+    const items = asArray<DeezerPlaylistTracksResponse['data'][number]>(page.data)
+
+    for (const item of items) {
+      if (item.album?.id) {
+        tracks.push({ title: item.title, albumId: String(item.album.id) })
+      }
+    }
+
+    if (!page.next || !items.length) {
+      break
+    }
+
+    index += items.length
+  }
+
+  return tracks
+}
+
+export async function searchDeezerTracks(query: string, limit: number): Promise<DeezerTrackRef[]> {
+  const data = await deezerFetch<DeezerTrackSearchResponse>(
+    `/search/track?q=${encodeURIComponent(query)}&limit=${limit}`,
+  )
+
+  return asArray<DeezerTrackSearchResponse['data'][number]>(data.data)
+    .filter((item) => item.album?.id)
+    .map((item) => ({ title: item.title, albumId: String(item.album!.id) }))
 }

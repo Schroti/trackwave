@@ -12,7 +12,7 @@ export const translations = {
     downloads: {
       title: 'Download List',
       subtitle: 'Releases you picked, sent to deemix in one go.',
-      empty: 'Nothing picked yet — use the download button on a release card.',
+      empty: 'Nothing picked yet — use the download button on a release card, or add a release above.',
       downloadAll: 'Download all',
       downloading: 'Sending to deemix...',
       clearCompleted: 'Remove finished',
@@ -45,6 +45,16 @@ export const translations = {
       retryImport: 'Try the import again',
       copyImportCommand: 'Copy beets command',
       browseReleases: 'Browse releases',
+      lookupTitle: 'Add a release',
+      lookupHint:
+        'Paste a Deezer link (song, album, playlist or share link) or search for a song. The whole release goes onto the list, no need to follow the artist.',
+      lookupPlaceholder: 'Deezer link or song title',
+      lookupNoResults: 'No releases found.',
+      lookupAdd: 'Add',
+      lookupAdded: 'On the list',
+      lookupAddAll: 'Add all',
+      lookupFromPlaylist: 'releases in this playlist',
+      lookupFollowed: 'followed',
     },
     dashboard: {
       title: 'Latest Releases',
@@ -223,7 +233,7 @@ export const translations = {
     downloads: {
       title: 'Download-Liste',
       subtitle: 'Deine ausgewählten Releases, gesammelt an Deemix geschickt.',
-      empty: 'Noch nichts ausgewählt – nutze den Download-Button auf einer Release-Karte.',
+      empty: 'Noch nichts ausgewählt – nutze den Download-Button auf einer Release-Karte oder füge oben ein Release hinzu.',
       downloadAll: 'Alle herunterladen',
       downloading: 'Wird an Deemix geschickt...',
       clearCompleted: 'Fertige entfernen',
@@ -256,6 +266,16 @@ export const translations = {
       retryImport: 'Import erneut versuchen',
       copyImportCommand: 'beets-Befehl kopieren',
       browseReleases: 'Releases ansehen',
+      lookupTitle: 'Release hinzufügen',
+      lookupHint:
+        'Deezer-Link einfügen (Song, Album, Playlist oder Share-Link) oder nach einem Song suchen. Das komplette Release kommt auf die Liste, Folgen ist nicht nötig.',
+      lookupPlaceholder: 'Deezer-Link oder Songtitel',
+      lookupNoResults: 'Keine Releases gefunden.',
+      lookupAdd: 'Hinzufügen',
+      lookupAdded: 'Auf der Liste',
+      lookupAddAll: 'Alle hinzufügen',
+      lookupFromPlaylist: 'Releases in dieser Playlist',
+      lookupFollowed: 'gefolgt',
     },
     dashboard: {
       title: 'Neueste Releases',
