@@ -4,8 +4,10 @@
 Runs as a linuxserver custom service next to ttyd (see the `trackwave-import-api` run file).
 It only imports paths below IMPORT_API_ROOT and only against a given MusicBrainz release id,
 so it can't be used to run arbitrary commands. Imports run one at a time and use the beets
-config as is; whether a release was imported is told by its audio files having left the
-folder, so this expects `import.move: yes`.
+config as is, except for a looser "strong match" threshold (IMPORT_API_STRONG_REC_THRESH):
+quiet mode skips anything below a strong match, but with the release pinned by its MBID beets
+can't pick a wrong release, only score tag/fingerprint differences. Whether a release was
+imported is told by its audio files having left the folder, so this expects `import.move: yes`.
 
   GET  /health                       -> {"ok": true, "busy": false}
   POST /import {"path", "mbid"}      -> {"imported", "exitCode", "remainingFiles", "output"}
@@ -16,6 +18,7 @@ import os
 import re
 import shlex
 import subprocess
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -23,6 +26,8 @@ PORT = int(os.environ.get("IMPORT_API_PORT", "8338"))
 IMPORT_ROOT = os.path.realpath(os.environ.get("IMPORT_API_ROOT", "/downloads"))
 IMPORT_TIMEOUT_S = int(os.environ.get("IMPORT_API_TIMEOUT", "1800"))
 BEET_COMMAND = shlex.split(os.environ.get("IMPORT_API_BEET", "beet"))
+# beets' default is 0.04 (96% similarity); 0.2 accepts matches from 80% on.
+STRONG_REC_THRESH = float(os.environ.get("IMPORT_API_STRONG_REC_THRESH", "0.2"))
 OUTPUT_LIMIT = 4000
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".m4a", ".ogg", ".opus", ".wav", ".aac", ".aiff", ".wma"}
 MBID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -56,8 +61,18 @@ def resolve_import_path(raw):
     return path
 
 
+def write_overlay_config():
+    # Passed with `beet -c`, which layers it over the regular config for these imports only.
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", prefix="trackwave-import-", delete=False) as file:
+        file.write(f"match:\n    strong_rec_thresh: {STRONG_REC_THRESH}\n")
+        return file.name
+
+
+OVERLAY_CONFIG = write_overlay_config()
+
+
 def run_import(path, mbid):
-    command = [*BEET_COMMAND, "import", "--quiet", "--search-id", mbid, path]
+    command = [*BEET_COMMAND, "-c", OVERLAY_CONFIG, "import", "--quiet", "--search-id", mbid, path]
 
     try:
         result = subprocess.run(
@@ -138,5 +153,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Trackwave import API listening on port {PORT}, importing below {IMPORT_ROOT}", flush=True)
+    print(
+        f"Trackwave import API listening on port {PORT}, importing below {IMPORT_ROOT}"
+        f" (strong_rec_thresh {STRONG_REC_THRESH})",
+        flush=True,
+    )
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
