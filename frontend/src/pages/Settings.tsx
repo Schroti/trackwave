@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { BeetsStatus } from '../components/beets/BeetsStatus'
 import { DeemixStatus } from '../components/deemix/DeemixStatus'
+import { PlaylistWatchForm } from '../components/settings/PlaylistWatchForm'
 import { BrandIcon } from '../components/ui/BrandIcon'
 import { Notice } from '../components/ui/Notice'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -15,6 +16,7 @@ import {
   IconMusic,
   IconRefresh,
   IconSun,
+  IconSync,
 } from '../components/ui/icons'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useTheme, type ThemeMode } from '../contexts/ThemeContext'
@@ -654,6 +656,14 @@ export function Settings() {
         description={t('settings.deemixDescription')}
       >
         <DeemixSettingsForm />
+      </SettingsSection>
+
+      <SettingsSection
+        icon={<IconSync className="h-5 w-5" />}
+        title={t('settings.discoveryTitle')}
+        description={t('settings.discoveryDescription')}
+      >
+        <PlaylistWatchForm />
       </SettingsSection>
 
       <SettingsSection

@@ -9,6 +9,7 @@ import musicRoutes from './routes/music.js'
 import musicbrainzRoutes from './routes/musicbrainz.js'
 import settingsRoutes from './routes/settings.js'
 import wantedRoutes from './routes/wanted.js'
+import { startPlaylistWatcher } from './discovery/playlistWatcher.js'
 import { startNavidromeScan } from './navidrome/client.js'
 import { startNightlyScheduler } from './sync/nightlyScheduler.js'
 import { recoverInterruptedSyncs, startSyncRetryTimer } from './sync/syncQueue.js'
@@ -52,6 +53,7 @@ app.listen(port, () => {
   startNightlyScheduler()
   startSyncRetryTimer()
   startImportWorker()
+  startPlaylistWatcher()
   onReleasesImported(() => {
     startNavidromeScan().catch((error: unknown) => {
       // eslint-disable-next-line no-console

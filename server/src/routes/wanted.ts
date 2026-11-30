@@ -1,16 +1,15 @@
 import { Router } from 'express'
 import { getBeetsStatus, isBeetsConfigured } from '../beets/client.js'
-import { addToDeemixQueue, getDeemixState, isDeemixConfigured, type DeemixQueueItem } from '../deemix/client.js'
+import { getDeemixState, isDeemixConfigured, type DeemixQueueItem } from '../deemix/client.js'
 import {
   addWantedRelease,
   getWantedReleases,
-  markWantedReleaseQueued,
   removeWantedRelease,
   setWantedReleaseImport,
   type WantedRelease,
 } from '../db/syncStore.js'
 import type { ProviderId, Release } from '../types.js'
-import { findQueueItem, getQueueKeys, isDownloadable } from '../wanted/deemixQueue.js'
+import { findQueueItem, getQueueKeys, isDownloadable, sendWantedReleaseToDeemix } from '../wanted/deemixQueue.js'
 import { getImportPath, getReleaseMbid, isImporting, kickImportWorker } from '../wanted/importWorker.js'
 
 const router = Router()
@@ -163,15 +162,7 @@ router.post('/download', async (_req, res) => {
 
   // One after another: deemix resolves each link against Deezer before queueing it.
   for (const item of pending) {
-    try {
-      await addToDeemixQueue(`https://www.deezer.com/album/${item.release.id}`)
-      markWantedReleaseQueued(item.release.provider, item.release.id, null)
-      results.push({ releaseId: item.release.id, ok: true })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to queue release.'
-      markWantedReleaseQueued(item.release.provider, item.release.id, message)
-      results.push({ releaseId: item.release.id, ok: false, error: message })
-    }
+    results.push({ releaseId: item.release.id, ...(await sendWantedReleaseToDeemix(item.release)) })
   }
 
   res.json({ results })

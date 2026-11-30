@@ -398,3 +398,61 @@ export async function lookupReleases(query: string, signal?: AbortSignal): Promi
 
   return response.json() as Promise<ReleaseLookupResponse>
 }
+
+export interface DeezerPlaylistOption {
+  id: string
+  title: string
+  trackCount: number
+  pictureUrl: string | null
+}
+
+export interface PlaylistWatchAddition {
+  releaseId: string
+  title: string
+  artistName: string
+  addedAt: string
+  error: string | null
+}
+
+export interface PlaylistWatchStatus {
+  playlist: { id: string; title: string } | null
+  intervalMinutes: number
+  running: boolean
+  lastCheckAt: string | null
+  lastError: string | null
+  recentlyAdded: PlaylistWatchAddition[]
+}
+
+async function parseJsonResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { message?: string } | null
+    throw new Error(body?.message || `Request failed: ${response.status}`)
+  }
+
+  return response.json() as Promise<T>
+}
+
+export async function fetchPlaylistWatch(): Promise<PlaylistWatchStatus> {
+  return parseJsonResponse<PlaylistWatchStatus>(await fetch('/api/settings/discovery'))
+}
+
+// The playlists of the Deezer account deemix is logged in with.
+export async function fetchDeezerPlaylists(): Promise<DeezerPlaylistOption[]> {
+  const data = await parseJsonResponse<{ playlists: DeezerPlaylistOption[] }>(
+    await fetch('/api/settings/discovery/playlists'),
+  )
+  return data.playlists
+}
+
+export async function savePlaylistWatch(playlistId: string | null, includeExisting = false): Promise<PlaylistWatchStatus> {
+  const response = await fetch('/api/settings/discovery', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ playlistId, includeExisting }),
+  })
+  return parseJsonResponse<PlaylistWatchStatus>(response)
+}
+
+export async function checkPlaylistWatch(): Promise<PlaylistWatchStatus> {
+  return parseJsonResponse<PlaylistWatchStatus>(await fetch('/api/settings/discovery/check', { method: 'POST' }))
+}

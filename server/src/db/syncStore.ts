@@ -599,3 +599,31 @@ export function setSetting(key: string, value: string | null): void {
     )
     .run(key, value, new Date().toISOString())
 }
+
+export function getHandledPlaylistTrackIds(playlistId: string): Set<string> {
+  const database = ensureDb()
+  const rows = database
+    .prepare('SELECT track_id FROM playlist_watch_tracks WHERE playlist_id = ?')
+    .all(playlistId) as Array<{ track_id: string }>
+
+  return new Set(rows.map((row) => row.track_id))
+}
+
+export function markPlaylistTracksHandled(
+  playlistId: string,
+  tracks: Array<{ trackId: string; albumId: string | null }>,
+): void {
+  const database = ensureDb()
+  const insert = database.prepare(
+    `INSERT INTO playlist_watch_tracks (playlist_id, track_id, album_id, handled_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(playlist_id, track_id) DO NOTHING`,
+  )
+  const handledAt = new Date().toISOString()
+
+  database.transaction(() => {
+    for (const track of tracks) {
+      insert.run(playlistId, track.trackId, track.albumId, handledAt)
+    }
+  })()
+}

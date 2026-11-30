@@ -4,11 +4,11 @@
 import { Router } from 'express'
 import {
   fetchDeezerPlaylistTracks,
-  fetchDeezerRelease,
   fetchDeezerTrack,
   searchDeezerTracks,
   type DeezerTrackRef,
 } from '../deezer/client.js'
+import { getDeezerRelease } from '../deezer/release.js'
 import type { Release } from '../types.js'
 
 const router = Router()
@@ -82,10 +82,6 @@ async function toDeezerLink(query: string): Promise<DeezerLink | null | undefine
   return null
 }
 
-function toRelease(details: Awaited<ReturnType<typeof fetchDeezerRelease>>): Release {
-  return { ...details, provider: 'deezer', spotifyUrl: details.externalUrl }
-}
-
 // Keeps the order the tracks came in, one entry per release.
 function groupByRelease(tracks: DeezerTrackRef[], maxReleases = Infinity): Map<string, string[]> {
   const groups = new Map<string, string[]>()
@@ -110,7 +106,7 @@ async function toLookupItems(groups: Map<string, string[]>): Promise<LookupItem[
 
   // One after another: deezerFetch throttles anyway and album details are cached.
   for (const [albumId, tracks] of groups) {
-    items.push({ release: toRelease(await fetchDeezerRelease(albumId)), tracks })
+    items.push({ release: await getDeezerRelease(albumId), tracks })
   }
 
   return items

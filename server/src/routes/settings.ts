@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { getBeetsSettings, getBeetsStatus, updateBeetsSettings } from '../beets/client.js'
-import { getDeemixSettings, getDeemixState, updateDeemixSettings } from '../deemix/client.js'
+import { getDeemixSettings, getDeemixState, getDeemixUserPlaylists, updateDeemixSettings } from '../deemix/client.js'
+import { getPlaylistWatchStatus, runPlaylistCheck, setWatchedPlaylist } from '../discovery/playlistWatcher.js'
 import { getNavidromeSettings, getNavidromeStatus, updateNavidromeSettings } from '../navidrome/client.js'
 import { kickImportWorker } from '../wanted/importWorker.js'
 
@@ -137,6 +138,40 @@ router.put('/navidrome', async (req, res) => {
 
 router.get('/navidrome/status', async (_req, res) => {
   res.json(await getNavidromeStatus())
+})
+
+router.get('/discovery', (_req, res) => {
+  res.json(getPlaylistWatchStatus())
+})
+
+// The playlists of the Deezer account deemix is logged in with, to pick the one to watch.
+router.get('/discovery/playlists', async (_req, res) => {
+  try {
+    res.json({ playlists: await getDeemixUserPlaylists() })
+  } catch (error) {
+    res.status(502).json({ message: error instanceof Error ? error.message : 'Could not load the playlists.' })
+  }
+})
+
+router.put('/discovery', async (req, res) => {
+  const body = (req.body ?? {}) as { playlistId?: unknown; includeExisting?: unknown }
+
+  if (body.playlistId !== null && (typeof body.playlistId !== 'string' || !/^\d+$/.test(body.playlistId))) {
+    res.status(400).json({ message: 'playlistId must be a Deezer playlist id or null.' })
+    return
+  }
+
+  try {
+    await setWatchedPlaylist(body.playlistId, body.includeExisting === true)
+    res.json(getPlaylistWatchStatus())
+  } catch (error) {
+    res.status(502).json({ message: error instanceof Error ? error.message : 'Could not read the playlist.' })
+  }
+})
+
+router.post('/discovery/check', async (_req, res) => {
+  await runPlaylistCheck()
+  res.json(getPlaylistWatchStatus())
 })
 
 export default router

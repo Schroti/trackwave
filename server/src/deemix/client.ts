@@ -315,6 +315,92 @@ export async function getDeemixState(): Promise<{
   }
 }
 
+export interface DeemixPlaylist {
+  id: string
+  title: string
+  trackCount: number
+  pictureUrl: string | null
+}
+
+export interface DeemixPlaylistTrack {
+  id: string
+  title: string
+  albumId: string
+}
+
+interface RawDeemixPlaylist {
+  id?: string | number
+  title?: string
+  nb_tracks?: string | number
+  picture_medium?: string
+}
+
+interface RawDeemixTracklist {
+  tracks?: Array<{ id?: string | number; title?: string; type?: string; album?: { id?: string | number } }>
+}
+
+// deemix answers with an error (or an empty answer) when its session lost the Deezer login, e.g. after
+// a deemix restart; one forced login and retry covers that.
+async function withDeemixLogin<T>(request: () => Promise<T>, isLoggedOut: (result: T) => boolean): Promise<T> {
+  if (!isDeemixConfigured()) {
+    throw new Error('deemix is not configured (set its URL in the settings).')
+  }
+
+  await ensureLoggedIn()
+
+  try {
+    const result = await request()
+
+    if (!isLoggedOut(result)) {
+      return result
+    }
+  } catch {
+    // retried below with a fresh login
+  }
+
+  await ensureLoggedIn(true)
+  return request()
+}
+
+// The playlists of the Deezer account deemix is logged in with, private ones included.
+export async function getDeemixUserPlaylists(): Promise<DeemixPlaylist[]> {
+  const response = await withDeemixLogin(
+    () => deemixRequest<RawDeemixPlaylist[] | { error?: string }>('/api/getUserPlaylists'),
+    (result) => !Array.isArray(result),
+  )
+
+  if (!Array.isArray(response)) {
+    throw new Error(`deemix could not list the playlists: ${response.error ?? 'unknown error'}`)
+  }
+
+  return response
+    .filter((playlist) => playlist.id !== undefined)
+    .map((playlist) => ({
+      id: String(playlist.id),
+      title: playlist.title ?? String(playlist.id),
+      trackCount: Number(playlist.nb_tracks ?? 0),
+      pictureUrl: playlist.picture_medium || null,
+    }))
+}
+
+// All tracks of a playlist, read through deemix's Deezer login so private playlists work too.
+export async function getDeemixPlaylistTracks(playlistId: string): Promise<DeemixPlaylistTrack[]> {
+  const params = new URLSearchParams({ id: playlistId, type: 'playlist' })
+  const response = await withDeemixLogin(
+    () => deemixRequest<RawDeemixTracklist>(`/api/getTracklist?${params.toString()}`),
+    (result) => !Array.isArray(result.tracks),
+  )
+
+  if (!Array.isArray(response.tracks)) {
+    throw new Error(`deemix could not read playlist ${playlistId}.`)
+  }
+
+  // Own uploads have negative ids and no Deezer release, so there is nothing to download for them.
+  return response.tracks
+    .filter((track) => track.type !== 'disc_separator' && Number(track.id) > 0 && track.album?.id)
+    .map((track) => ({ id: String(track.id), title: track.title ?? '', albumId: String(track.album!.id) }))
+}
+
 // deemix's own download folder, so album paths can be translated to another container's mounts.
 export async function getDeemixDownloadLocation(): Promise<string> {
   const response = await deemixRequest<DeemixSettingsResponse>('/api/getSettings')
