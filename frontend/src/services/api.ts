@@ -426,6 +426,19 @@ export interface PlaylistWatchStatus {
   lastCheckAt: string | null
   lastError: string | null
   recentlyAdded: PlaylistWatchAddition[]
+  removeAfterDownload: boolean
+  removalAvailable: boolean
+  removalError: string | null
+  removedCount: number
+}
+
+export async function saveRemoveAfterDownload(enabled: boolean): Promise<PlaylistWatchStatus> {
+  const response = await fetch('/api/settings/discovery/remove-after-download', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  })
+  return parseJsonResponse<PlaylistWatchStatus>(response)
 }
 
 async function parseJsonResponse<T>(response: Response): Promise<T> {

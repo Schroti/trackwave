@@ -5,6 +5,7 @@ import {
   fetchDeezerPlaylists,
   fetchPlaylistWatch,
   savePlaylistWatch,
+  saveRemoveAfterDownload,
   type DeezerPlaylistOption,
   type PlaylistWatchStatus,
 } from '../../services/api'
@@ -28,6 +29,7 @@ export function PlaylistWatchForm() {
   const [includeExisting, setIncludeExisting] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isChecking, setIsChecking] = useState(false)
+  const [isTogglingRemoval, setIsTogglingRemoval] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
 
   useEffect(() => {
@@ -98,6 +100,19 @@ export function PlaylistWatchForm() {
     }
   }
 
+  const handleRemoveToggle = async (enabled: boolean) => {
+    setIsTogglingRemoval(true)
+    setResult(null)
+
+    try {
+      setStatus(await saveRemoveAfterDownload(enabled))
+    } catch (error) {
+      setResult({ ok: false, message: error instanceof Error ? error.message : t('errors.generic') })
+    } finally {
+      setIsTogglingRemoval(false)
+    }
+  }
+
   if (!status) {
     return result ? (
       <Notice tone="error">{result.message}</Notice>
@@ -140,6 +155,31 @@ export function PlaylistWatchForm() {
       ) : null}
 
       {status.lastError ? <Notice tone="error">{status.lastError}</Notice> : null}
+
+      {status.playlist ? (
+        <label className="flex items-start gap-2.5 text-sm text-fg">
+          <input
+            type="checkbox"
+            checked={status.removeAfterDownload}
+            onChange={(event) => void handleRemoveToggle(event.target.checked)}
+            disabled={isTogglingRemoval || (!status.removalAvailable && !status.removeAfterDownload)}
+            className="mt-0.5 h-4 w-4 accent-accent"
+          />
+          <span>
+            {t('settings.discoveryRemoveAfterDownload')}
+            <span className="block text-xs text-subtle">
+              {status.removalAvailable
+                ? t('settings.discoveryRemoveAfterDownloadHint')
+                : t('settings.discoveryRemoveNeedsArl')}
+              {status.removedCount
+                ? ` ${t('settings.discoveryRemovedCount').replace('{count}', String(status.removedCount))}`
+                : ''}
+            </span>
+          </span>
+        </label>
+      ) : null}
+
+      {status.removalError ? <Notice tone="error">{status.removalError}</Notice> : null}
 
       <label className="block space-y-2">
         <span className="text-sm font-semibold text-fg">{t('settings.discoveryPlaylist')}</span>

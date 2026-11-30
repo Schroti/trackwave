@@ -609,21 +609,50 @@ export function getHandledPlaylistTrackIds(playlistId: string): Set<string> {
   return new Set(rows.map((row) => row.track_id))
 }
 
+// takenOver: Trackwave put the track's release on the download list (not just found it at setup).
 export function markPlaylistTracksHandled(
   playlistId: string,
   tracks: Array<{ trackId: string; albumId: string | null }>,
+  takenOver: boolean,
 ): void {
   const database = ensureDb()
   const insert = database.prepare(
-    `INSERT INTO playlist_watch_tracks (playlist_id, track_id, album_id, handled_at)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO playlist_watch_tracks (playlist_id, track_id, album_id, handled_at, taken_over)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(playlist_id, track_id) DO NOTHING`,
   )
   const handledAt = new Date().toISOString()
 
   database.transaction(() => {
     for (const track of tracks) {
-      insert.run(playlistId, track.trackId, track.albumId, handledAt)
+      insert.run(playlistId, track.trackId, track.albumId, handledAt, takenOver ? 1 : 0)
+    }
+  })()
+}
+
+// Taken-over tracks that are still in the Deezer playlist as far as Trackwave knows.
+export function getPlaylistTracksToRemove(playlistId: string): Array<{ trackId: string; albumId: string | null }> {
+  const database = ensureDb()
+  const rows = database
+    .prepare(
+      `SELECT track_id, album_id FROM playlist_watch_tracks
+       WHERE playlist_id = ? AND taken_over = 1 AND removed_at IS NULL`,
+    )
+    .all(playlistId) as Array<{ track_id: string; album_id: string | null }>
+
+  return rows.map((row) => ({ trackId: row.track_id, albumId: row.album_id }))
+}
+
+export function markPlaylistTracksRemoved(playlistId: string, trackIds: string[]): void {
+  const database = ensureDb()
+  const update = database.prepare(
+    'UPDATE playlist_watch_tracks SET removed_at = ? WHERE playlist_id = ? AND track_id = ?',
+  )
+  const removedAt = new Date().toISOString()
+
+  database.transaction(() => {
+    for (const trackId of trackIds) {
+      update.run(removedAt, playlistId, trackId)
     }
   })()
 }

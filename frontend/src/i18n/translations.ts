@@ -191,6 +191,11 @@ export const translations = {
       discoveryNeverChecked: 'not checked yet',
       discoveryCheckNow: 'Check now',
       discoveryRecentlyAdded: 'Recently added from the playlist',
+      discoveryRemoveAfterDownload: 'Remove songs from the playlist once downloaded',
+      discoveryRemoveAfterDownloadHint:
+        'Only songs Trackwave took over, removed in your Deezer account as soon as deemix has finished their release.',
+      discoveryRemoveNeedsArl: 'Needs the Deezer ARL stored in Trackwave (see deemix above).',
+      discoveryRemovedCount: '{count} removed since the last server start.',
       navidromeConnected: 'Navidrome connected',
       navidromeAlbums: 'albums',
       navidromeNotConfigured: 'Navidrome is not set up',
@@ -429,6 +434,11 @@ export const translations = {
       discoveryNeverChecked: 'noch nicht geprüft',
       discoveryCheckNow: 'Jetzt prüfen',
       discoveryRecentlyAdded: 'Zuletzt aus der Playlist hinzugefügt',
+      discoveryRemoveAfterDownload: 'Songs nach dem Download aus der Playlist entfernen',
+      discoveryRemoveAfterDownloadHint:
+        'Nur Songs, die Trackwave übernommen hat. Sie werden in deinem Deezer-Account entfernt, sobald Deemix ihr Release fertig geladen hat.',
+      discoveryRemoveNeedsArl: 'Dafür muss die Deezer-ARL in Trackwave hinterlegt sein (siehe Deemix oben).',
+      discoveryRemovedCount: '{count} seit dem letzten Serverstart entfernt.',
       navidromeConnected: 'Navidrome verbunden',
       navidromeAlbums: 'Alben',
       navidromeNotConfigured: 'Navidrome ist nicht eingerichtet',

@@ -129,6 +129,11 @@ let isLoggedIn = false
 let loggedInUserName: string | null = null
 let loginPromise: Promise<void> | null = null
 
+// The ARL stored for deemix (settings or env), also used to change the user's Deezer playlists.
+export function getDeemixArl(): string {
+  return getDeemixConfig().arl
+}
+
 export function isDeemixConfigured(): boolean {
   return Boolean(getDeemixConfig().url)
 }

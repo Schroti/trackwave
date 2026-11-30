@@ -1,7 +1,12 @@
 import { Router } from 'express'
 import { getBeetsSettings, getBeetsStatus, updateBeetsSettings } from '../beets/client.js'
 import { getDeemixSettings, getDeemixState, getDeemixUserPlaylists, updateDeemixSettings } from '../deemix/client.js'
-import { getPlaylistWatchStatus, runPlaylistCheck, setWatchedPlaylist } from '../discovery/playlistWatcher.js'
+import {
+  getPlaylistWatchStatus,
+  runPlaylistCheck,
+  setRemoveAfterDownload,
+  setWatchedPlaylist,
+} from '../discovery/playlistWatcher.js'
 import { getNavidromeSettings, getNavidromeStatus, updateNavidromeSettings } from '../navidrome/client.js'
 import { kickImportWorker } from '../wanted/importWorker.js'
 
@@ -166,6 +171,22 @@ router.put('/discovery', async (req, res) => {
     res.json(getPlaylistWatchStatus())
   } catch (error) {
     res.status(502).json({ message: error instanceof Error ? error.message : 'Could not read the playlist.' })
+  }
+})
+
+router.put('/discovery/remove-after-download', async (req, res) => {
+  const { enabled } = (req.body ?? {}) as { enabled?: unknown }
+
+  if (typeof enabled !== 'boolean') {
+    res.status(400).json({ message: 'enabled must be true or false.' })
+    return
+  }
+
+  try {
+    await setRemoveAfterDownload(enabled)
+    res.json(getPlaylistWatchStatus())
+  } catch (error) {
+    res.status(502).json({ message: error instanceof Error ? error.message : 'Could not log in to Deezer.' })
   }
 })
 
