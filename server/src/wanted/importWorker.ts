@@ -5,7 +5,7 @@
 import { BeetsPathNotFoundError, importIntoBeets, isBeetsConfigured, toBeetsPath } from '../beets/client.js'
 import { getDeemixDownloadLocation, getDeemixState, type DeemixQueueItem } from '../deemix/client.js'
 import { getWantedReleases, setWantedReleaseImport, type WantedRelease } from '../db/syncStore.js'
-import { checkMusicbrainzStatus } from '../musicbrainz/client.js'
+import { checkMusicbrainzStatus, type MusicbrainzPriority } from '../musicbrainz/client.js'
 import type { Release } from '../types.js'
 import { findQueueItem, getQueueKeys, isDownloadable } from './deemixQueue.js'
 
@@ -32,9 +32,9 @@ export function onReleasesImported(listener: () => void): void {
 }
 
 // Cached MusicBrainz lookup; null while the release isn't in MusicBrainz (or the lookup failed).
-export async function getReleaseMbid(release: Release): Promise<string | null> {
+export async function getReleaseMbid(release: Release, priority: MusicbrainzPriority = 'normal'): Promise<string | null> {
   try {
-    const status = await checkMusicbrainzStatus(release.externalUrl, 'release')
+    const status = await checkMusicbrainzStatus(release.externalUrl, 'release', { priority })
     return status.found ? (status.mbid ?? null) : null
   } catch {
     return null

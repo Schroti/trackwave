@@ -61,7 +61,8 @@ async function getImportView(item: WantedRelease, queueItem: DeemixQueueItem | u
     return null
   }
 
-  const [mbid, path] = await Promise.all([getReleaseMbid(item.release), getImportPath(queueItem)])
+  // The download list is waiting for this answer, so it goes ahead of other MusicBrainz lookups.
+  const [mbid, path] = await Promise.all([getReleaseMbid(item.release, 'high'), getImportPath(queueItem)])
 
   // Partial downloads are left alone; beets would skip them anyway.
   const status: ImportViewStatus =

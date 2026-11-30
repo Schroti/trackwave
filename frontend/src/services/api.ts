@@ -118,6 +118,7 @@ export async function getMusicbrainzStatus(
   url: string,
   entity: 'release' | 'artist',
   refresh = false,
+  options: { priority?: 'high' | 'normal'; signal?: AbortSignal } = {},
 ): Promise<MusicbrainzStatus> {
   const params = new URLSearchParams({ url, entity })
 
@@ -125,7 +126,11 @@ export async function getMusicbrainzStatus(
     params.set('refresh', '1')
   }
 
-  const response = await fetch(`/api/musicbrainz/status?${params.toString()}`)
+  if (options.priority === 'high') {
+    params.set('priority', 'high')
+  }
+
+  const response = await fetch(`/api/musicbrainz/status?${params.toString()}`, { signal: options.signal })
   return parseResponse<MusicbrainzStatus>(response)
 }
 

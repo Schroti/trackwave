@@ -124,7 +124,8 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
   const retryImport = useWantedReleasesStore((state) => state.retryImport)
   const [isCopied, setIsCopied] = useState(false)
   const { release } = item
-  const musicbrainz = useMusicbrainzStatus(release.externalUrl, 'release', true)
+  // The download list is where missing releases get added to MusicBrainz, so it goes first.
+  const musicbrainz = useMusicbrainzStatus(release.externalUrl, 'release', true, 'high')
   const chip = statusChip(item, t)
   const isDownloading = item.download?.status === 'downloading'
   const needsManualImport = item.import && ['failed', 'incomplete', 'waitingForMbid'].includes(item.import.status)
