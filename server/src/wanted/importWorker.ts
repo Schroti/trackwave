@@ -6,13 +6,23 @@ import { BeetsPathNotFoundError, importIntoBeets, isBeetsConfigured, toBeetsPath
 import { getDeemixDownloadLocation, getDeemixState, type DeemixQueueItem } from '../deemix/client.js'
 import { getWantedReleases, setWantedReleaseImport, type WantedRelease } from '../db/syncStore.js'
 import { checkMusicbrainzStatus, type MusicbrainzPriority } from '../musicbrainz/client.js'
+import { getFrontCoverState } from '../musicbrainz/coverArt.js'
 import type { Release } from '../types.js'
 import { findQueueItem, getQueueKeys, isDownloadable } from './deemixQueue.js'
 
 const IMPORT_POLL_INTERVAL_MS = Number(process.env.BEETS_IMPORT_POLL_INTERVAL_MS ?? 30_000)
+// How long an import waits for a freshly uploaded cover before it goes ahead without one.
+const COVER_WAIT_MAX_MS = Number(process.env.BEETS_COVER_WAIT_MAX_MS ?? 6 * 60 * 60 * 1000)
+const COVER_CHECK_INTERVAL_MS = 2 * 60 * 1000
 const MESSAGE_LIMIT = 2000
 
+interface CoverWait {
+  since: number
+  checkedAt: number
+}
+
 const importingKeys = new Set<string>()
+const coverWaits = new Map<string, CoverWait>()
 let deemixRoot: string | null = null
 let runPromise: Promise<void> | null = null
 let rerunRequested = false
@@ -24,6 +34,44 @@ function releaseKey(release: Release): string {
 
 export function isImporting(release: Release): boolean {
   return importingKeys.has(releaseKey(release))
+}
+
+export function isWaitingForCover(release: Release): boolean {
+  return coverWaits.has(releaseKey(release))
+}
+
+// beets fetches the cover only during the import, so a cover that was just uploaded to MusicBrainz
+// has to be downloadable first. Returns false while the import should keep waiting.
+async function isCoverSettled(release: Release, mbid: string): Promise<boolean> {
+  const key = releaseKey(release)
+  const wait = coverWaits.get(key)
+  const now = Date.now()
+
+  if (wait && now - wait.since >= COVER_WAIT_MAX_MS) {
+    coverWaits.delete(key)
+    return true
+  }
+
+  if (wait && now - wait.checkedAt < COVER_CHECK_INTERVAL_MS) {
+    return false
+  }
+
+  let processing: boolean
+
+  try {
+    processing = (await getFrontCoverState(mbid)) === 'processing'
+  } catch {
+    // Cover Art Archive unreachable: keep waiting, the time limit above still applies.
+    processing = true
+  }
+
+  if (!processing) {
+    coverWaits.delete(key)
+    return true
+  }
+
+  coverWaits.set(key, { since: wait?.since ?? now, checkedAt: now })
+  return false
 }
 
 // Called after a run that imported at least one release, e.g. to start a library scan.
@@ -80,6 +128,10 @@ async function importRelease(item: WantedRelease, queueItem: DeemixQueueItem): P
       path: null,
       mbid,
     })
+    return false
+  }
+
+  if (!(await isCoverSettled(release, mbid))) {
     return false
   }
 

@@ -183,6 +183,7 @@ export interface WantedReleaseItem {
 
 export type WantedReleaseImportStatus =
   | 'waitingForMbid'
+  | 'waitingForCover'
   | 'pending'
   | 'importing'
   | 'imported'

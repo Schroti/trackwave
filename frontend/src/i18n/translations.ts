@@ -37,6 +37,9 @@ export const translations = {
       beetsBusy: 'beets is importing',
       beetsUnreachable: 'beets import API is not reachable',
       importWaitingForMbid: 'Waiting for MusicBrainz',
+      importWaitingForCover: 'Waiting for cover',
+      importWaitingForCoverTooltip:
+        'The cover was just uploaded to MusicBrainz and is not downloadable yet. The import starts once it is.',
       importPending: 'Import pending',
       importImporting: 'Importing',
       importImported: 'In library',
@@ -279,6 +282,9 @@ export const translations = {
       beetsBusy: 'beets importiert gerade',
       beetsUnreachable: 'beets-Import-API ist nicht erreichbar',
       importWaitingForMbid: 'Wartet auf MusicBrainz',
+      importWaitingForCover: 'Wartet auf Cover',
+      importWaitingForCoverTooltip:
+        'Das Cover wurde gerade erst bei MusicBrainz hochgeladen und ist noch nicht abrufbar. Der Import startet, sobald es verfügbar ist.',
       importPending: 'Import ausstehend',
       importImporting: 'Importiert',
       importImported: 'In der Bibliothek',

@@ -10,7 +10,13 @@ import {
 } from '../db/syncStore.js'
 import type { ProviderId, Release } from '../types.js'
 import { findQueueItem, getQueueKeys, isDownloadable, sendWantedReleaseToDeemix } from '../wanted/deemixQueue.js'
-import { getImportPath, getReleaseMbid, isImporting, kickImportWorker } from '../wanted/importWorker.js'
+import {
+  getImportPath,
+  getReleaseMbid,
+  isImporting,
+  isWaitingForCover,
+  kickImportWorker,
+} from '../wanted/importWorker.js'
 
 const router = Router()
 
@@ -33,7 +39,14 @@ function isReleasePayload(value: unknown): value is Release {
   )
 }
 
-type ImportViewStatus = 'waitingForMbid' | 'pending' | 'importing' | 'imported' | 'failed' | 'incomplete'
+type ImportViewStatus =
+  | 'waitingForMbid'
+  | 'waitingForCover'
+  | 'pending'
+  | 'importing'
+  | 'imported'
+  | 'failed'
+  | 'incomplete'
 
 interface ImportView {
   status: ImportViewStatus
@@ -66,7 +79,13 @@ async function getImportView(item: WantedRelease, queueItem: DeemixQueueItem | u
 
   // Partial downloads are left alone; beets would skip them anyway.
   const status: ImportViewStatus =
-    queueItem.status === 'withErrors' ? 'incomplete' : mbid ? 'pending' : 'waitingForMbid'
+    queueItem.status === 'withErrors'
+      ? 'incomplete'
+      : !mbid
+        ? 'waitingForMbid'
+        : isWaitingForCover(item.release)
+          ? 'waitingForCover'
+          : 'pending'
 
   return { status, message: null, path, mbid }
 }

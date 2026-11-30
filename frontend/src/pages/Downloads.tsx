@@ -65,6 +65,8 @@ function importChip(entry: WantedReleaseImport, t: (key: string) => string): { l
   switch (entry.status) {
     case 'waitingForMbid':
       return { label: t('downloads.importWaitingForMbid'), tone: 'warning' }
+    case 'waitingForCover':
+      return { label: t('downloads.importWaitingForCover'), tone: 'info' }
     case 'pending':
       return { label: t('downloads.importPending'), tone: 'info' }
     case 'importing':
@@ -183,7 +185,13 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
       <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
         <span
           className={`chip mr-1 ${chipTones[chip.tone]}`}
-          title={(item.import ? item.import.message : item.lastError) ?? undefined}
+          title={
+            (item.import?.status === 'waitingForCover'
+              ? t('downloads.importWaitingForCoverTooltip')
+              : item.import
+                ? item.import.message
+                : item.lastError) ?? undefined
+          }
         >
           {isActive(item) ? (
             <Spinner className="h-3 w-3" />
