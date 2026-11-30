@@ -17,6 +17,7 @@ import {
   IconCopy,
   IconDownload,
   IconMusic,
+  IconExternal,
   IconRefresh,
   IconSettings,
   IconX,
@@ -67,6 +68,8 @@ function importChip(entry: WantedReleaseImport, t: (key: string) => string): { l
       return { label: t('downloads.importWaitingForMbid'), tone: 'warning' }
     case 'waitingForCover':
       return { label: t('downloads.importWaitingForCover'), tone: 'info' }
+    case 'missingCover':
+      return { label: t('downloads.importMissingCover'), tone: 'warning' }
     case 'pending':
       return { label: t('downloads.importPending'), tone: 'info' }
     case 'importing':
@@ -133,6 +136,7 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
   const needsManualImport = item.import && ['failed', 'incomplete', 'waitingForMbid'].includes(item.import.status)
   const command = needsManualImport && item.import ? importCommand(item.import) : null
   const importProblem = item.import?.status === 'failed' ? lastLine(item.import.message) : null
+  const missingCoverMbid = item.import?.status === 'missingCover' ? item.import.mbid : null
 
   const handleCopyCommand = async () => {
     if (!command) {
@@ -181,6 +185,9 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
             {importProblem}
           </p>
         ) : null}
+        {missingCoverMbid ? (
+          <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{t('downloads.importMissingCoverHint')}</p>
+        ) : null}
       </div>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
         <span
@@ -221,6 +228,36 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
           >
             {isCopied ? <IconCheck /> : <IconCopy />}
           </button>
+        ) : null}
+        {missingCoverMbid ? (
+          <>
+            <a
+              href={`https://musicbrainz.org/release/${missingCoverMbid}/add-cover-art`}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t('downloads.uploadCover')}
+              title={t('downloads.uploadCover')}
+              className="icon-btn"
+            >
+              <IconExternal />
+            </a>
+            <button
+              type="button"
+              onClick={() => void retryImport(release)}
+              aria-label={t('downloads.recheckCover')}
+              title={t('downloads.recheckCover')}
+              className="icon-btn"
+            >
+              <IconRefresh />
+            </button>
+            <button
+              type="button"
+              onClick={() => void retryImport(release, true)}
+              className="btn btn-sm btn-outline"
+            >
+              {t('downloads.importWithoutCover')}
+            </button>
+          </>
         ) : null}
         {item.import?.status === 'failed' ? (
           <button

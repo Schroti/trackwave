@@ -40,6 +40,11 @@ export const translations = {
       importWaitingForCover: 'Waiting for cover',
       importWaitingForCoverTooltip:
         'The cover was just uploaded to MusicBrainz and is not downloadable yet. The import starts once it is.',
+      importMissingCover: 'No cover',
+      importMissingCoverHint: 'MusicBrainz has no cover yet. Upload one and the import starts by itself, or import without.',
+      uploadCover: 'Upload cover to MusicBrainz',
+      recheckCover: 'Check the cover again',
+      importWithoutCover: 'Import without cover',
       importPending: 'Import pending',
       importImporting: 'Importing',
       importImported: 'In library',
@@ -285,6 +290,12 @@ export const translations = {
       importWaitingForCover: 'Wartet auf Cover',
       importWaitingForCoverTooltip:
         'Das Cover wurde gerade erst bei MusicBrainz hochgeladen und ist noch nicht abrufbar. Der Import startet, sobald es verfügbar ist.',
+      importMissingCover: 'Kein Cover',
+      importMissingCoverHint:
+        'MusicBrainz hat noch kein Cover. Lade eins hoch, dann startet der Import von selbst, oder importiere ohne.',
+      uploadCover: 'Cover bei MusicBrainz hochladen',
+      recheckCover: 'Cover erneut prüfen',
+      importWithoutCover: 'Ohne Cover importieren',
       importPending: 'Import ausstehend',
       importImporting: 'Importiert',
       importImported: 'In der Bibliothek',

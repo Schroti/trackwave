@@ -6,6 +6,7 @@ import {
   getWantedReleases,
   removeWantedRelease,
   setWantedReleaseImport,
+  setWantedReleaseImportWithoutCover,
   type WantedRelease,
 } from '../db/syncStore.js'
 import type { ProviderId, Release } from '../types.js'
@@ -13,8 +14,9 @@ import { findQueueItem, getQueueKeys, isDownloadable, sendWantedReleaseToDeemix 
 import {
   getImportPath,
   getReleaseMbid,
+  forgetCoverWait,
+  getCoverWaitState,
   isImporting,
-  isWaitingForCover,
   kickImportWorker,
 } from '../wanted/importWorker.js'
 
@@ -42,6 +44,7 @@ function isReleasePayload(value: unknown): value is Release {
 type ImportViewStatus =
   | 'waitingForMbid'
   | 'waitingForCover'
+  | 'missingCover'
   | 'pending'
   | 'importing'
   | 'imported'
@@ -78,14 +81,17 @@ async function getImportView(item: WantedRelease, queueItem: DeemixQueueItem | u
   const [mbid, path] = await Promise.all([getReleaseMbid(item.release, 'high'), getImportPath(queueItem)])
 
   // Partial downloads are left alone; beets would skip them anyway.
+  const coverWait = getCoverWaitState(item.release)
   const status: ImportViewStatus =
     queueItem.status === 'withErrors'
       ? 'incomplete'
       : !mbid
         ? 'waitingForMbid'
-        : isWaitingForCover(item.release)
-          ? 'waitingForCover'
-          : 'pending'
+        : coverWait === 'missing'
+          ? 'missingCover'
+          : coverWait === 'processing'
+            ? 'waitingForCover'
+            : 'pending'
 
   return { status, message: null, path, mbid }
 }
@@ -137,7 +143,8 @@ router.put('/:id', (req, res) => {
   res.json({ provider: release.provider, releaseId: release.id, wanted: true })
 })
 
-// Forgets the last import attempt and starts an import run right away.
+// Forgets the last import attempt (and cover check) and starts an import run right away.
+// withoutCover=1 confirms importing a release that has no cover in MusicBrainz.
 router.post('/:id/import', (req, res) => {
   const releaseId = String(req.params.id)
   const provider = getRequestedProvider(req.query.provider)
@@ -148,6 +155,12 @@ router.post('/:id/import', (req, res) => {
   }
 
   setWantedReleaseImport(provider, releaseId, null)
+
+  if (req.query.withoutCover === '1') {
+    setWantedReleaseImportWithoutCover(provider, releaseId, true)
+  }
+
+  forgetCoverWait(provider, releaseId)
   kickImportWorker()
   res.status(202).json({ provider, releaseId, started: true })
 })

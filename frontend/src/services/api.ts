@@ -184,6 +184,7 @@ export interface WantedReleaseItem {
 export type WantedReleaseImportStatus =
   | 'waitingForMbid'
   | 'waitingForCover'
+  | 'missingCover'
   | 'pending'
   | 'importing'
   | 'imported'
@@ -243,8 +244,18 @@ export async function downloadWantedReleases(): Promise<Array<{ releaseId: strin
   return data.results
 }
 
-export async function retryWantedReleaseImport(releaseId: string, provider: MusicProvider): Promise<void> {
+// Also re-checks the cover; withoutCover confirms importing a release that has none.
+export async function retryWantedReleaseImport(
+  releaseId: string,
+  provider: MusicProvider,
+  withoutCover = false,
+): Promise<void> {
   const params = new URLSearchParams({ provider })
+
+  if (withoutCover) {
+    params.set('withoutCover', '1')
+  }
+
   const response = await fetch(`/api/wanted/${releaseId}/import?${params.toString()}`, { method: 'POST' })
   await parseResponse<{ started: boolean }>(response)
 }

@@ -14,9 +14,15 @@ const IMPORT_POLL_INTERVAL_MS = Number(process.env.BEETS_IMPORT_POLL_INTERVAL_MS
 // How long an import waits for a freshly uploaded cover before it goes ahead without one.
 const COVER_WAIT_MAX_MS = Number(process.env.BEETS_COVER_WAIT_MAX_MS ?? 6 * 60 * 60 * 1000)
 const COVER_CHECK_INTERVAL_MS = 2 * 60 * 1000
+// Releases without any cover wait for the user, who usually uploads one; checked less often.
+const MISSING_COVER_CHECK_INTERVAL_MS = 10 * 60 * 1000
 const MESSAGE_LIMIT = 2000
 
+// processing: uploaded, archive.org not done yet. missing: no cover in MusicBrainz at all.
+export type CoverWaitState = 'processing' | 'missing'
+
 interface CoverWait {
+  state: CoverWaitState
   since: number
   checkedAt: number
 }
@@ -28,7 +34,7 @@ let runPromise: Promise<void> | null = null
 let rerunRequested = false
 let importedListener: (() => void) | null = null
 
-function releaseKey(release: Release): string {
+function releaseKey(release: Pick<Release, 'provider' | 'id'>): string {
   return `${release.provider}:${release.id}`
 }
 
@@ -36,41 +42,59 @@ export function isImporting(release: Release): boolean {
   return importingKeys.has(releaseKey(release))
 }
 
-export function isWaitingForCover(release: Release): boolean {
-  return coverWaits.has(releaseKey(release))
+export function getCoverWaitState(release: Release): CoverWaitState | null {
+  return coverWaits.get(releaseKey(release))?.state ?? null
+}
+
+// Makes the next run check the cover again right away, e.g. after the user uploaded one.
+export function forgetCoverWait(provider: Release['provider'], releaseId: string): void {
+  coverWaits.delete(releaseKey({ provider, id: releaseId }))
 }
 
 // beets fetches the cover only during the import, so a cover that was just uploaded to MusicBrainz
-// has to be downloadable first. Returns false while the import should keep waiting.
-async function isCoverSettled(release: Release, mbid: string): Promise<boolean> {
-  const key = releaseKey(release)
+// has to be downloadable first, and a release without any cover waits until the user uploads one
+// or confirms importing without. Returns false while the import should keep waiting.
+async function isCoverSettled(item: WantedRelease, mbid: string): Promise<boolean> {
+  const key = releaseKey(item.release)
+
+  if (item.importWithoutCover) {
+    coverWaits.delete(key)
+    return true
+  }
+
   const wait = coverWaits.get(key)
   const now = Date.now()
 
-  if (wait && now - wait.since >= COVER_WAIT_MAX_MS) {
+  // Only an uploaded cover has a time limit; a missing one needs the user's decision.
+  if (wait?.state === 'processing' && now - wait.since >= COVER_WAIT_MAX_MS) {
     coverWaits.delete(key)
     return true
   }
 
-  if (wait && now - wait.checkedAt < COVER_CHECK_INTERVAL_MS) {
+  const checkInterval = wait?.state === 'missing' ? MISSING_COVER_CHECK_INTERVAL_MS : COVER_CHECK_INTERVAL_MS
+
+  if (wait && now - wait.checkedAt < checkInterval) {
     return false
   }
 
-  let processing: boolean
+  let state: CoverWaitState | null
 
   try {
-    processing = (await getFrontCoverState(mbid)) === 'processing'
+    const cover = await getFrontCoverState(mbid)
+    state = cover === 'ready' ? null : cover === 'none' ? 'missing' : 'processing'
   } catch {
-    // Cover Art Archive unreachable: keep waiting, the time limit above still applies.
-    processing = true
+    // Cover Art Archive unreachable: keep the last known state and ask again next time.
+    state = wait?.state ?? 'processing'
   }
 
-  if (!processing) {
+  if (!state) {
     coverWaits.delete(key)
     return true
   }
 
-  coverWaits.set(key, { since: wait?.since ?? now, checkedAt: now })
+  // The processing time limit starts when the upload is first seen.
+  const since = wait?.state === state ? wait.since : now
+  coverWaits.set(key, { state, since, checkedAt: now })
   return false
 }
 
@@ -131,7 +155,7 @@ async function importRelease(item: WantedRelease, queueItem: DeemixQueueItem): P
     return false
   }
 
-  if (!(await isCoverSettled(release, mbid))) {
+  if (!(await isCoverSettled(item, mbid))) {
     return false
   }
 

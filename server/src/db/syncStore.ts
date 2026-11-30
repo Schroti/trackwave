@@ -469,6 +469,8 @@ export interface WantedRelease {
   lastError: string | null
   // Last beets import attempt, null while none was made.
   import: WantedReleaseImport | null
+  // The user confirmed importing it even though MusicBrainz has no cover for it.
+  importWithoutCover: boolean
 }
 
 interface WantedReleaseRow {
@@ -476,6 +478,7 @@ interface WantedReleaseRow {
   added_at: string
   queued_at: string | null
   last_error: string | null
+  import_without_cover: number
   import_status: WantedReleaseImportStatus | null
   import_message: string | null
   import_path: string | null
@@ -501,7 +504,7 @@ export function getWantedReleases(): WantedRelease[] {
   const database = ensureDb()
   const rows = database
     .prepare(
-      `SELECT payload_json, added_at, queued_at, last_error,
+      `SELECT payload_json, added_at, queued_at, last_error, import_without_cover,
               import_status, import_message, import_path, import_mbid, import_attempted_at
        FROM wanted_releases
        ORDER BY added_at ASC`,
@@ -519,6 +522,7 @@ export function getWantedReleases(): WantedRelease[] {
             queuedAt: row.queued_at,
             lastError: row.last_error,
             import: toWantedReleaseImport(row),
+            importWithoutCover: row.import_without_cover === 1,
           }
         : null
     })
@@ -574,6 +578,13 @@ export function setWantedReleaseImport(
       provider,
       releaseId,
     )
+}
+
+export function setWantedReleaseImportWithoutCover(provider: ProviderId, releaseId: string, allowed: boolean): void {
+  const database = ensureDb()
+  database
+    .prepare('UPDATE wanted_releases SET import_without_cover = ? WHERE provider = ? AND release_id = ?')
+    .run(allowed ? 1 : 0, provider, releaseId)
 }
 
 export function getSetting(key: string): string | null {

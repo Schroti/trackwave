@@ -24,7 +24,7 @@ interface WantedReleasesStoreState {
   remove: (release: Release) => Promise<void>
   downloadAll: () => Promise<Array<{ releaseId: string; ok: boolean; error?: string }>>
   clearCompleted: () => Promise<void>
-  retryImport: (release: Release) => Promise<void>
+  retryImport: (release: Release, withoutCover?: boolean) => Promise<void>
   refresh: () => Promise<void>
 }
 
@@ -98,8 +98,8 @@ export const useWantedReleasesStore = create<WantedReleasesStoreState>()((set, g
     await clearCompletedWantedReleases()
     await get().refresh()
   },
-  retryImport: async (release) => {
-    await retryWantedReleaseImport(release.id, release.provider)
+  retryImport: async (release, withoutCover = false) => {
+    await retryWantedReleaseImport(release.id, release.provider, withoutCover)
     await get().refresh()
   },
   refresh: async () => {
