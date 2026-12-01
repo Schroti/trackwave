@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../contexts/LanguageContext'
 import { useMusicbrainzStatus } from '../hooks/useMusicbrainzStatus'
@@ -137,6 +137,23 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
   const command = needsManualImport && item.import ? importCommand(item.import) : null
   const importProblem = item.import?.status === 'failed' ? lastLine(item.import.message) : null
   const missingCoverMbid = item.import?.status === 'missingCover' ? item.import.mbid : null
+  const isWaitingForMbid = item.import?.status === 'waitingForMbid'
+  const isInMusicbrainz = musicbrainz.status?.found === true
+
+  // A release that just turned up in MusicBrainz (e.g. after "check again") is imported right away
+  // instead of on the next worker round, and the list shows it without a reload.
+  // Once per release: every list refresh brings a new release object, and the server may still
+  // be waiting for its own MusicBrainz answer.
+  const kickedImportFor = useRef<string | null>(null)
+
+  useEffect(() => {
+    const key = `${release.provider}:${release.id}`
+
+    if (isWaitingForMbid && isInMusicbrainz && kickedImportFor.current !== key) {
+      kickedImportFor.current = key
+      void retryImport(release)
+    }
+  }, [isWaitingForMbid, isInMusicbrainz, release, retryImport])
 
   const handleCopyCommand = async () => {
     if (!command) {
