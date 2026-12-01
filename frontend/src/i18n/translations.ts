@@ -55,7 +55,7 @@ export const translations = {
       browseReleases: 'Browse releases',
       lookupTitle: 'Add a release',
       lookupHint:
-        'Paste a Deezer link (song, album, playlist or share link) or search for a song. The whole release goes onto the list, no need to follow the artist.',
+        'Paste a Deezer link (song, album, playlist or share link) or search for a song. The whole release goes onto the list and straight to deemix, no need to follow the artist.',
       lookupPlaceholder: 'Deezer link or song title',
       lookupNoResults: 'No releases found.',
       lookupAdd: 'Add',
@@ -306,7 +306,7 @@ export const translations = {
       browseReleases: 'Releases ansehen',
       lookupTitle: 'Release hinzufügen',
       lookupHint:
-        'Deezer-Link einfügen (Song, Album, Playlist oder Share-Link) oder nach einem Song suchen. Das komplette Release kommt auf die Liste, Folgen ist nicht nötig.',
+        'Deezer-Link einfügen (Song, Album, Playlist oder Share-Link) oder nach einem Song suchen. Das komplette Release kommt auf die Liste und geht direkt an Deemix, Folgen ist nicht nötig.',
       lookupPlaceholder: 'Deezer-Link oder Songtitel',
       lookupNoResults: 'Keine Releases gefunden.',
       lookupAdd: 'Hinzufügen',

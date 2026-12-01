@@ -60,7 +60,7 @@ function LookupRow({ item }: { item: ReleaseLookupItem }) {
         </a>
         <button
           type="button"
-          onClick={() => void toggleWanted(release)}
+          onClick={() => void toggleWanted(release, { download: true })}
           aria-pressed={isWanted}
           title={isWanted ? t('downloads.remove') : undefined}
           className={`btn btn-sm ${isWanted ? 'btn-outline' : 'btn-primary'}`}
@@ -121,7 +121,7 @@ export function ReleaseLookup() {
 
     try {
       for (const item of missing) {
-        await toggleWanted(item.release)
+        await toggleWanted(item.release, { download: true })
       }
     } finally {
       setIsAddingAll(false)

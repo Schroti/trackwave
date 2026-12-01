@@ -131,7 +131,9 @@ router.get('/', async (_req, res) => {
   res.json({ deemix: connection, beets, items: responseItems })
 })
 
-router.put('/:id', (req, res) => {
+// download=1 also queues the release in deemix right away (used by the search/link lookup);
+// a failed queue attempt is recorded on the list like with "Download all".
+router.put('/:id', async (req, res) => {
   const release = req.body as unknown
 
   if (!isReleasePayload(release) || release.id !== String(req.params.id)) {
@@ -140,7 +142,13 @@ router.put('/:id', (req, res) => {
   }
 
   addWantedRelease(release)
-  res.json({ provider: release.provider, releaseId: release.id, wanted: true })
+
+  const queued =
+    req.query.download === '1' && isDownloadable(release) && isDeemixConfigured()
+      ? (await sendWantedReleaseToDeemix(release)).ok
+      : false
+
+  res.json({ provider: release.provider, releaseId: release.id, wanted: true, queued })
 })
 
 // Forgets the last import attempt (and cover check) and starts an import run right away.

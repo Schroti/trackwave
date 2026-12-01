@@ -20,7 +20,8 @@ interface WantedReleasesStoreState {
   isLoaded: boolean
   isDownloading: boolean
   isWanted: (release: Release) => boolean
-  toggleWanted: (release: Release) => Promise<void>
+  // download: also send it to deemix right away (search/link lookup).
+  toggleWanted: (release: Release, options?: { download?: boolean }) => Promise<void>
   remove: (release: Release) => Promise<void>
   downloadAll: () => Promise<Array<{ releaseId: string; ok: boolean; error?: string }>>
   clearCompleted: () => Promise<void>
@@ -51,7 +52,7 @@ export const useWantedReleasesStore = create<WantedReleasesStoreState>()((set, g
   isLoaded: false,
   isDownloading: false,
   isWanted: (release) => get().items.some((item) => isSameRelease(item, release)),
-  toggleWanted: async (release) => {
+  toggleWanted: async (release, options = {}) => {
     if (get().isWanted(release)) {
       await get().remove(release)
       return
@@ -61,7 +62,7 @@ export const useWantedReleasesStore = create<WantedReleasesStoreState>()((set, g
     set((state) => ({ items: [...state.items, toPendingItem(release)] }))
 
     try {
-      await addWantedRelease(release)
+      await addWantedRelease(release, options.download)
     } catch {
       set((state) => ({ items: state.items.filter((item) => !isSameRelease(item, release)) }))
       return
@@ -72,6 +73,11 @@ export const useWantedReleasesStore = create<WantedReleasesStoreState>()((set, g
 
     if (!seenStore.seenKeys[seenKey(release.provider, release.id)]) {
       void seenStore.toggleSeen(release.provider, release.id)
+    }
+
+    // Picks up the deemix queue state, which also starts the list's polling.
+    if (options.download) {
+      void get().refresh()
     }
   },
   remove: async (release) => {

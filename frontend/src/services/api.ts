@@ -217,8 +217,10 @@ export async function fetchWantedReleases(): Promise<WantedReleasesResponse> {
   return parseResponse<WantedReleasesResponse>(response)
 }
 
-export async function addWantedRelease(release: Release): Promise<void> {
-  const response = await fetch(`/api/wanted/${release.id}`, {
+// download also sends the release to deemix right away.
+export async function addWantedRelease(release: Release, download = false): Promise<void> {
+  const query = download ? '?download=1' : ''
+  const response = await fetch(`/api/wanted/${release.id}${query}`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
