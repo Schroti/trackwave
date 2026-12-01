@@ -667,3 +667,116 @@ export function markPlaylistTracksRemoved(playlistId: string, trackIds: string[]
     }
   })()
 }
+
+export interface WeeklyPlaylistRecord<T> {
+  id: number
+  weekKey: string
+  createdAt: string
+  deezerPlaylistId: string | null
+  deezerError: string | null
+  tracks: T[]
+}
+
+interface WeeklyPlaylistRow {
+  id: number
+  week_key: string
+  created_at: string
+  deezer_playlist_id: string | null
+  deezer_error: string | null
+}
+
+function readWeeklyTracks<T>(database: Database.Database, playlistId: number): T[] {
+  const rows = database
+    .prepare('SELECT payload_json FROM weekly_tracks WHERE playlist_id = ? ORDER BY position')
+    .all(playlistId) as Array<{ payload_json: string }>
+
+  return rows.map((row) => safeJsonParse<T>(row.payload_json)).filter((track): track is T => track !== null)
+}
+
+export function getLatestWeeklyPlaylist<T>(): WeeklyPlaylistRecord<T> | null {
+  const database = ensureDb()
+  const row = database.prepare('SELECT * FROM weekly_playlists ORDER BY id DESC LIMIT 1').get() as
+    | WeeklyPlaylistRow
+    | undefined
+
+  if (!row) {
+    return null
+  }
+
+  return {
+    id: row.id,
+    weekKey: row.week_key,
+    createdAt: row.created_at,
+    deezerPlaylistId: row.deezer_playlist_id,
+    deezerError: row.deezer_error,
+    tracks: readWeeklyTracks<T>(database, row.id),
+  }
+}
+
+export function insertWeeklyPlaylist<T extends { trackId: string }>(weekKey: string, tracks: T[]): number {
+  const database = ensureDb()
+  const insertTrack = database.prepare(
+    'INSERT INTO weekly_tracks (playlist_id, position, track_id, payload_json) VALUES (?, ?, ?, ?)',
+  )
+
+  return database.transaction(() => {
+    const result = database
+      .prepare('INSERT INTO weekly_playlists (week_key, created_at) VALUES (?, ?)')
+      .run(weekKey, new Date().toISOString())
+    const playlistId = Number(result.lastInsertRowid)
+
+    tracks.forEach((track, index) => insertTrack.run(playlistId, index, track.trackId, JSON.stringify(track)))
+    return playlistId
+  })()
+}
+
+export function setWeeklyPlaylistDeezerResult(id: number, deezerPlaylistId: string | null, error: string | null): void {
+  ensureDb()
+    .prepare('UPDATE weekly_playlists SET deezer_playlist_id = ?, deezer_error = ? WHERE id = ?')
+    .run(deezerPlaylistId, error, id)
+}
+
+// Songs of the most recent playlists, so they (and new artists) aren't suggested again for a few weeks.
+export function getRecentWeeklyTracks<T>(playlistCount: number): T[] {
+  const rows = ensureDb()
+    .prepare(
+      `SELECT payload_json FROM weekly_tracks
+       WHERE playlist_id IN (SELECT id FROM weekly_playlists ORDER BY id DESC LIMIT ?)`,
+    )
+    .all(playlistCount) as Array<{ payload_json: string }>
+
+  return rows.map((row) => safeJsonParse<T>(row.payload_json)).filter((track): track is T => track !== null)
+}
+
+export interface RecommendationBan {
+  provider: ProviderId
+  artistId: string
+  artistName: string
+  bannedAt: string
+}
+
+export function getRecommendationBans(): RecommendationBan[] {
+  const rows = ensureDb()
+    .prepare('SELECT provider, artist_id, artist_name, banned_at FROM recommendation_bans ORDER BY banned_at DESC')
+    .all() as Array<{ provider: ProviderId; artist_id: string; artist_name: string; banned_at: string }>
+
+  return rows.map((row) => ({
+    provider: row.provider,
+    artistId: row.artist_id,
+    artistName: row.artist_name,
+    bannedAt: row.banned_at,
+  }))
+}
+
+export function addRecommendationBan(provider: ProviderId, artistId: string, artistName: string): void {
+  ensureDb()
+    .prepare(
+      `INSERT INTO recommendation_bans (provider, artist_id, artist_name, banned_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(provider, artist_id) DO NOTHING`,
+    )
+    .run(provider, artistId, artistName, new Date().toISOString())
+}
+
+export function removeRecommendationBan(provider: ProviderId, artistId: string): void {
+  ensureDb().prepare('DELETE FROM recommendation_bans WHERE provider = ? AND artist_id = ?').run(provider, artistId)
+}

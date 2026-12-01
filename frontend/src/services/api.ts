@@ -488,3 +488,132 @@ export async function savePlaylistWatch(playlistId: string | null, includeExisti
 export async function checkPlaylistWatch(): Promise<PlaylistWatchStatus> {
   return parseJsonResponse<PlaylistWatchStatus>(await fetch('/api/settings/discovery/check', { method: 'POST' }))
 }
+
+export interface WeeklySettings {
+  malojaUrl: string
+  malojaUrlSource: DeemixSettingSource
+  lastfmKeySet: boolean
+  lastfmKeySource: DeemixSettingSource
+  size: number
+  underground: number
+  deezerPlaylist: boolean
+}
+
+export interface MalojaStatus {
+  configured: boolean
+  reachable: boolean
+  version?: string
+  error?: string
+}
+
+export interface WeeklySettingsResponse {
+  settings: WeeklySettings
+  maloja: MalojaStatus
+}
+
+export async function fetchWeeklySettings(): Promise<WeeklySettingsResponse> {
+  return parseJsonResponse<WeeklySettingsResponse>(await fetch('/api/settings/weekly'))
+}
+
+// undefined keeps a value, null removes the saved one (falling back to the server environment).
+export async function saveWeeklySettings(update: {
+  malojaUrl?: string | null
+  lastfmApiKey?: string | null
+  size?: number
+  underground?: number
+  deezerPlaylist?: boolean
+}): Promise<WeeklySettingsResponse> {
+  const response = await fetch('/api/settings/weekly', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
+  })
+  return parseJsonResponse<WeeklySettingsResponse>(response)
+}
+
+export type WeeklyTrackKind = 'known' | 'new'
+export type WeeklyTrackSource = 'artist' | 'related' | 'similarTrack'
+
+export interface WeeklyTrack {
+  trackId: string
+  title: string
+  artistId: string
+  artistName: string
+  artistNames: string[]
+  albumId: string
+  albumTitle: string
+  coverUrl: string
+  duration: number
+  kind: WeeklyTrackKind
+  source: WeeklyTrackSource
+  because: string[]
+  fans: number | null
+  release: Release | null
+}
+
+export interface WeeklyStats {
+  historySource: 'maloja' | 'navidrome'
+  seeds: number
+  heardSongs: number
+  knownCandidates: number
+  newCandidates: number
+  similarTrackCandidates: number
+  lastfm: boolean
+  warnings: string[]
+}
+
+export interface WeeklyPlaylist {
+  id: number
+  weekKey: string
+  createdAt: string
+  deezerPlaylistId: string | null
+  deezerError: string | null
+  deezerUrl: string | null
+  tracks: WeeklyTrack[]
+}
+
+export interface RecommendationBan {
+  artistId: string
+  artistName: string
+  bannedAt: string
+}
+
+export interface WeeklyResponse {
+  status: {
+    running: boolean
+    lastRunAt: string | null
+    lastError: string | null
+    lastStats: WeeklyStats | null
+    historyAvailable: boolean
+  }
+  deezerPlaylistEnabled: boolean
+  playlist: WeeklyPlaylist | null
+  bans: RecommendationBan[]
+}
+
+export async function fetchWeekly(): Promise<WeeklyResponse> {
+  return parseJsonResponse<WeeklyResponse>(await fetch('/api/weekly'))
+}
+
+export async function generateWeekly(): Promise<WeeklyResponse> {
+  return parseJsonResponse<WeeklyResponse>(await fetch('/api/weekly/generate', { method: 'POST' }))
+}
+
+export async function banWeeklyArtist(artistId: string, artistName: string): Promise<WeeklyResponse> {
+  const response = await fetch(`/api/weekly/bans/${encodeURIComponent(artistId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ artistName }),
+  })
+  return parseJsonResponse<WeeklyResponse>(response)
+}
+
+export async function unbanWeeklyArtist(artistId: string): Promise<WeeklyResponse> {
+  return parseJsonResponse<WeeklyResponse>(
+    await fetch(`/api/weekly/bans/${encodeURIComponent(artistId)}`, { method: 'DELETE' }),
+  )
+}
+
+export function weeklyPreviewUrl(trackId: string): string {
+  return `/api/weekly/tracks/${encodeURIComponent(trackId)}/preview`
+}

@@ -11,6 +11,7 @@ import { useSeenReleasesStore } from './store/useSeenReleasesStore'
 import { useWantedReleasesStore } from './store/useWantedReleasesStore'
 import { Downloads } from './pages/Downloads'
 import { Settings } from './pages/Settings'
+import { Weekly } from './pages/Weekly'
 
 // Imports land in Navidrome while the app is open, so the library list is reloaded on page
 // changes and when the tab comes back into focus, at most this often.
@@ -43,6 +44,7 @@ function App() {
     <Layout>
       <Routes>
         <Route path="/" element={<Dashboard />} />
+        <Route path="/weekly" element={<Weekly />} />
         <Route path="/search" element={<Search />} />
         <Route path="/artists" element={<MyArtists />} />
         <Route path="/downloads" element={<Downloads />} />

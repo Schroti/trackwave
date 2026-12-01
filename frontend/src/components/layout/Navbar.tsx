@@ -3,7 +3,17 @@ import { Link, NavLink } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
-import { IconDownload, IconHome, IconMoon, IconSearch, IconSettings, IconSun, IconUsers, LogoMark } from '../ui/icons'
+import {
+  IconDownload,
+  IconHome,
+  IconMoon,
+  IconSearch,
+  IconSettings,
+  IconSparkles,
+  IconSun,
+  IconUsers,
+  LogoMark,
+} from '../ui/icons'
 
 interface NavItem {
   to: string
@@ -14,6 +24,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { to: '/', labelKey: 'nav.dashboard', icon: IconHome, end: true },
+  { to: '/weekly', labelKey: 'nav.weekly', icon: IconSparkles },
   { to: '/search', labelKey: 'nav.search', icon: IconSearch },
   { to: '/artists', labelKey: 'nav.artists', icon: IconUsers },
   { to: '/downloads', labelKey: 'nav.downloads', icon: IconDownload },
@@ -106,7 +117,7 @@ export function MobileTabBar() {
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-      <div className="grid grid-cols-4">
+      <div className="grid grid-cols-5">
         {navItems.map(({ to, labelKey, icon: Icon, end }) => (
           <NavLink
             key={to}

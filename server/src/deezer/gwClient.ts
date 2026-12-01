@@ -1,5 +1,5 @@
 // Deezer's internal gw-light API, used with the ARL Trackwave already keeps for deemix. Only for
-// changes the public API can't make without an OAuth app, i.e. removing songs from a playlist.
+// changes the public API can't make without an OAuth app, i.e. editing the user's playlists.
 // It is the same API deemix uses itself, but undocumented, so it may change.
 
 import { getDeemixArl } from '../deemix/client.js'
@@ -118,5 +118,33 @@ export async function removeSongsFromDeezerPlaylist(playlistId: string, trackIds
     playlist_id: playlistId,
     PLAYLIST_ID: playlistId,
     songs: trackIds.map((id) => [id, 0]),
+  })
+}
+
+// Creates a private playlist (status 1) with the given songs and returns its id.
+export async function createDeezerPlaylist(title: string, description: string, trackIds: string[]): Promise<string> {
+  const playlistId = await callWithSession<number | string>('playlist.create', {
+    title,
+    description,
+    status: 1,
+    songs: trackIds.map((id) => [id, 0]),
+  })
+
+  if (!playlistId) {
+    throw new Error('Deezer did not return the new playlist.')
+  }
+
+  return String(playlistId)
+}
+
+export async function addSongsToDeezerPlaylist(playlistId: string, trackIds: string[]): Promise<void> {
+  if (!trackIds.length) {
+    return
+  }
+
+  await callWithSession('playlist.addSongs', {
+    playlist_id: playlistId,
+    PLAYLIST_ID: playlistId,
+    songs: trackIds.map((id, index) => [id, index]),
   })
 }

@@ -53,3 +53,4 @@ The image is published as `schroti/trackwave` on Docker Hub (`latest` plus commi
 - Deezer outbound requests are globally hard-throttled to 50 requests per 5 seconds.
 - Artist album lists use a short cache freshness window (`DEEZER_ARTIST_ALBUMS_MAX_AGE_MS`, default 5 minutes) so brand-new releases appear quickly.
 - Artist detail data is available via `/api/artists/:id/detail`, and detail pages load full release history grouped by type (bounded by `DEEZER_MAX_RELEASES` / `SPOTIFY_MAX_RELEASES`).
+- The Weekly page shows a weekly mix of unheard songs, made every Monday (`WEEKLY_PLAYLIST_HOUR`, default 5) from the Maloja listening history (`MALOJA_URL`, falls back to the Navidrome library) with Deezer's related artists and optionally Last.fm (`LASTFM_API_KEY`). It can also be kept as a private Deezer playlist through the deemix ARL.

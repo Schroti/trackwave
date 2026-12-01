@@ -9,11 +9,13 @@ import musicRoutes from './routes/music.js'
 import musicbrainzRoutes from './routes/musicbrainz.js'
 import settingsRoutes from './routes/settings.js'
 import wantedRoutes from './routes/wanted.js'
+import weeklyRoutes from './routes/weekly.js'
 import { startPlaylistWatcher } from './discovery/playlistWatcher.js'
 import { startNavidromeScan } from './navidrome/client.js'
 import { startNightlyScheduler } from './sync/nightlyScheduler.js'
 import { recoverInterruptedSyncs, startSyncRetryTimer } from './sync/syncQueue.js'
 import { onReleasesImported, startImportWorker } from './wanted/importWorker.js'
+import { startWeeklyScheduler } from './weekly/service.js'
 
 const app = express()
 const port = Number(process.env.PORT ?? 8787)
@@ -35,6 +37,7 @@ app.use('/api/wanted', wantedRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/library', libraryRoutes)
 app.use('/api/lookup', lookupRoutes)
+app.use('/api/weekly', weeklyRoutes)
 
 if (isProduction) {
   const __filename = fileURLToPath(import.meta.url)
@@ -54,6 +57,7 @@ app.listen(port, () => {
   startSyncRetryTimer()
   startImportWorker()
   startPlaylistWatcher()
+  startWeeklyScheduler()
   onReleasesImported(() => {
     startNavidromeScan().catch((error: unknown) => {
       // eslint-disable-next-line no-console

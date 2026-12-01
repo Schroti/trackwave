@@ -278,10 +278,17 @@ async function scheduleDeezerRequest<T>(request: () => Promise<T>): Promise<T> {
   return request()
 }
 
-async function deezerFetch<T>(path: string): Promise<T> {
+interface DeezerFetchOptions {
+  // How long the answer stays in the cache (default DEEZER_CACHE_TTL_MS).
+  ttlMs?: number
+  // Always asks Deezer, e.g. for preview links, which expire after a few minutes.
+  skipCache?: boolean
+}
+
+async function deezerFetch<T>(path: string, options: DeezerFetchOptions = {}): Promise<T> {
   const cacheKey = path
   const freshMaxAge = getFreshCacheMaxAge(path)
-  const cachedPayload = getDeezerCachedPayload<T>(cacheKey, freshMaxAge)
+  const cachedPayload = options.skipCache ? undefined : getDeezerCachedPayload<T>(cacheKey, freshMaxAge)
 
   if (cachedPayload) {
     return cachedPayload
@@ -316,7 +323,9 @@ async function deezerFetch<T>(path: string): Promise<T> {
     throw new Error(`Deezer API error ${code}: ${message}`)
   }
 
-  setDeezerCachedPayload(cacheKey, payload, DEFAULT_DEEZER_CACHE_TTL_MS)
+  if (!options.skipCache) {
+    setDeezerCachedPayload(cacheKey, payload, options.ttlMs ?? DEFAULT_DEEZER_CACHE_TTL_MS)
+  }
 
   return payload
 }
@@ -585,4 +594,126 @@ export async function searchDeezerTracks(query: string, limit: number): Promise<
   return asArray<DeezerTrackSearchResponse['data'][number]>(data.data)
     .filter((item) => item.album?.id)
     .map((item) => ({ title: item.title, albumId: String(item.album!.id) }))
+}
+
+// Weekly playlist: related artists, top tracks and previews.
+
+// Related artists and artist ids behind a name change slowly; a weekly run asks for them again.
+const SLOW_CHANGING_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+export interface DeezerArtistRef {
+  id: string
+  name: string
+  fans: number
+}
+
+export interface DeezerTopTrack {
+  id: string
+  title: string
+  // Deezer's popularity score of the track.
+  rank: number
+  duration: number
+  artistId: string
+  artistName: string
+  // Every credited artist, including the main one.
+  artistNames: string[]
+  albumId: string
+  albumTitle: string
+  coverUrl: string
+}
+
+interface DeezerArtistListResponse {
+  data?: Array<{ id: number; name: string; nb_fan?: number }>
+}
+
+interface DeezerTopTrackResponse {
+  data?: Array<{
+    id: number
+    title: string
+    rank?: number
+    duration?: number
+    readable?: boolean
+    artist?: { id: number; name: string }
+    contributors?: Array<{ id: number; name: string }>
+    album?: { id: number; title: string; cover_medium?: string; cover_big?: string; md5_image?: string }
+  }>
+}
+
+function toTopTrack(item: NonNullable<DeezerTopTrackResponse['data']>[number]): DeezerTopTrack | null {
+  if (!item.album?.id || !item.artist?.id || item.readable === false) {
+    return null
+  }
+
+  const contributors = asArray<{ name: string }>(item.contributors).map((contributor) => contributor.name)
+
+  return {
+    id: String(item.id),
+    title: item.title,
+    rank: item.rank ?? 0,
+    duration: item.duration ?? 0,
+    artistId: String(item.artist.id),
+    artistName: item.artist.name,
+    artistNames: Array.from(new Set([item.artist.name, ...contributors])),
+    albumId: String(item.album.id),
+    albumTitle: item.album.title,
+    coverUrl: item.album.cover_big || item.album.cover_medium || buildDeezerCoverUrl(item.album.md5_image, 500),
+  }
+}
+
+export async function searchDeezerArtistRefs(name: string, limit = 5): Promise<DeezerArtistRef[]> {
+  const data = await deezerFetch<DeezerArtistListResponse>(
+    `/search/artist?q=${encodeURIComponent(name)}&limit=${limit}`,
+    { ttlMs: SLOW_CHANGING_TTL_MS },
+  )
+
+  return asArray<NonNullable<DeezerArtistListResponse['data']>[number]>(data.data).map((artist) => ({
+    id: String(artist.id),
+    name: artist.name,
+    fans: artist.nb_fan ?? 0,
+  }))
+}
+
+export async function fetchDeezerRelatedArtists(artistId: string, limit = 20): Promise<DeezerArtistRef[]> {
+  const data = await deezerFetch<DeezerArtistListResponse>(
+    `/artist/${encodeURIComponent(artistId)}/related?limit=${limit}`,
+    { ttlMs: SLOW_CHANGING_TTL_MS },
+  )
+
+  return asArray<NonNullable<DeezerArtistListResponse['data']>[number]>(data.data).map((artist) => ({
+    id: String(artist.id),
+    name: artist.name,
+    fans: artist.nb_fan ?? 0,
+  }))
+}
+
+export async function fetchDeezerArtistTopTracks(artistId: string, limit: number): Promise<DeezerTopTrack[]> {
+  const data = await deezerFetch<DeezerTopTrackResponse>(`/artist/${encodeURIComponent(artistId)}/top?limit=${limit}`)
+
+  return asArray<NonNullable<DeezerTopTrackResponse['data']>[number]>(data.data)
+    .map(toTopTrack)
+    .filter((track): track is DeezerTopTrack => Boolean(track))
+}
+
+// Finds one song by artist and title (Deezer's advanced search syntax).
+export async function searchDeezerTrack(artist: string, title: string): Promise<DeezerTopTrack | null> {
+  const query = `artist:"${artist.replace(/"/g, '')}" track:"${title.replace(/"/g, '')}"`
+  const data = await deezerFetch<DeezerTopTrackResponse>(`/search/track?q=${encodeURIComponent(query)}&limit=3`, {
+    ttlMs: SLOW_CHANGING_TTL_MS,
+  })
+
+  for (const item of asArray<NonNullable<DeezerTopTrackResponse['data']>[number]>(data.data)) {
+    const track = toTopTrack(item)
+
+    if (track) {
+      return track
+    }
+  }
+
+  return null
+}
+
+// The 30-second preview link of a song. These links expire after a few minutes, so never cached.
+export async function fetchDeezerTrackPreviewUrl(trackId: string): Promise<string | null> {
+  const track = await deezerFetch<{ preview?: string }>(`/track/${encodeURIComponent(trackId)}`, { skipCache: true })
+  return track.preview || null
 }

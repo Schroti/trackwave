@@ -8,7 +8,11 @@ import {
   setWatchedPlaylist,
 } from '../discovery/playlistWatcher.js'
 import { getNavidromeSettings, getNavidromeStatus, updateNavidromeSettings } from '../navidrome/client.js'
+import { verifyDeezerGwLogin } from '../deezer/gwClient.js'
+import { getMalojaStatus } from '../maloja/client.js'
 import { kickImportWorker } from '../wanted/importWorker.js'
+import { resyncDeezerPlaylist } from '../weekly/service.js'
+import { getWeeklySettings, updateWeeklySettings, type WeeklySettingsUpdate } from '../weekly/settings.js'
 
 const router = Router()
 
@@ -193,6 +197,78 @@ router.put('/discovery/remove-after-download', async (req, res) => {
 router.post('/discovery/check', async (_req, res) => {
   await runPlaylistCheck()
   res.json(getPlaylistWatchStatus())
+})
+
+// The Last.fm key is write-only, like the other secrets.
+router.get('/weekly', async (_req, res) => {
+  res.json({ settings: getWeeklySettings(), maloja: await getMalojaStatus() })
+})
+
+router.put('/weekly', async (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const update: WeeklySettingsUpdate = {}
+
+  for (const key of ['malojaUrl', 'lastfmApiKey'] as const) {
+    const value = body[key]
+
+    if (value === undefined) {
+      continue
+    }
+
+    if (value !== null && typeof value !== 'string') {
+      res.status(400).json({ message: `${key} must be a string or null.` })
+      return
+    }
+
+    update[key] = value
+  }
+
+  if (update.malojaUrl && !isValidHttpUrl(update.malojaUrl.trim())) {
+    res.status(400).json({ message: 'The Maloja URL must start with http:// or https://.' })
+    return
+  }
+
+  for (const key of ['size', 'underground'] as const) {
+    const value = body[key]
+
+    if (value === undefined) {
+      continue
+    }
+
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      res.status(400).json({ message: `${key} must be a number.` })
+      return
+    }
+
+    update[key] = value
+  }
+
+  if (body.deezerPlaylist !== undefined) {
+    if (typeof body.deezerPlaylist !== 'boolean') {
+      res.status(400).json({ message: 'deezerPlaylist must be true or false.' })
+      return
+    }
+
+    // Turning it on checks the ARL right away, so a problem shows up here and not next Monday.
+    if (body.deezerPlaylist && !getWeeklySettings().deezerPlaylist) {
+      try {
+        await verifyDeezerGwLogin()
+      } catch (error) {
+        res.status(502).json({ message: error instanceof Error ? error.message : 'Could not log in to Deezer.' })
+        return
+      }
+    }
+
+    update.deezerPlaylist = body.deezerPlaylist
+  }
+
+  updateWeeklySettings(update)
+
+  if (update.deezerPlaylist) {
+    void resyncDeezerPlaylist()
+  }
+
+  res.json({ settings: getWeeklySettings(), maloja: await getMalojaStatus() })
 })
 
 export default router

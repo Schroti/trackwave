@@ -15,6 +15,7 @@ import {
   IconLibrary,
   IconMusic,
   IconRefresh,
+  IconSparkles,
   IconSun,
   IconSync,
 } from '../components/ui/icons'
@@ -28,9 +29,11 @@ import {
   fetchDeemixStatus,
   fetchNavidromeSettings,
   fetchNavidromeStatus,
+  fetchWeeklySettings,
   saveBeetsSettings,
   saveDeemixSettings,
   saveNavidromeSettings,
+  saveWeeklySettings,
   type BeetsConnectionStatus,
   type BeetsSettings,
   type DeemixConnectionStatus,
@@ -38,6 +41,7 @@ import {
   type MusicProvider,
   type NavidromeConnectionStatus,
   type NavidromeSettings,
+  type WeeklySettingsResponse,
 } from '../services/api'
 import { useArtistStore } from '../store/useArtistStore'
 import { useLibraryStore } from '../store/useLibraryStore'
@@ -617,6 +621,252 @@ function NavidromeSettingsForm() {
   )
 }
 
+function MalojaStatusPill({ status }: { status: WeeklySettingsResponse['maloja'] | null }) {
+  const { t } = useLanguage()
+
+  if (!status) {
+    return null
+  }
+
+  const [dotClass, text] = !status.configured
+    ? ['bg-slate-400', t('weeklySettings.malojaNotConfigured')]
+    : status.reachable
+      ? ['bg-emerald-500', `${t('weeklySettings.malojaConnected')}${status.version ? ` (${status.version})` : ''}`]
+      : ['bg-red-500', t('weeklySettings.malojaUnreachable')]
+
+  return <StatusPill dotClass={dotClass} text={text} live={status.reachable} title={status.error} />
+}
+
+type WeeklySettingsUpdate = Parameters<typeof saveWeeklySettings>[0]
+
+function WeeklySettingsForm() {
+  const { t } = useLanguage()
+  const [data, setData] = useState<WeeklySettingsResponse | null>(null)
+  const [malojaUrl, setMalojaUrl] = useState('')
+  const [lastfmKey, setLastfmKey] = useState('')
+  const [size, setSize] = useState(30)
+  const [underground, setUnderground] = useState(1)
+  const [isSaving, setIsSaving] = useState(false)
+  const [isTesting, setIsTesting] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+
+  const apply = (response: WeeklySettingsResponse) => {
+    setData(response)
+    setMalojaUrl(response.settings.malojaUrl)
+    setLastfmKey('')
+    setSize(response.settings.size)
+    setUnderground(response.settings.underground)
+  }
+
+  useEffect(() => {
+    let active = true
+
+    fetchWeeklySettings()
+      .then((response) => {
+        if (active) {
+          apply(response)
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setResult({ ok: false, message: error instanceof Error ? error.message : '' })
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const save = async (update: WeeklySettingsUpdate) => {
+    setIsSaving(true)
+    setResult(null)
+
+    try {
+      apply(await saveWeeklySettings(update))
+      setResult({ ok: true, message: t('settings.saved') })
+    } catch (error) {
+      setResult({ ok: false, message: error instanceof Error ? error.message : t('errors.generic') })
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+
+    if (!data) {
+      return
+    }
+
+    // Only send what changed, so values from the environment aren't copied into the settings.
+    const update: WeeklySettingsUpdate = {}
+
+    if (malojaUrl.trim() !== data.settings.malojaUrl) {
+      update.malojaUrl = malojaUrl.trim() || null
+    }
+
+    if (lastfmKey.trim()) {
+      update.lastfmApiKey = lastfmKey.trim()
+    }
+
+    if (size !== data.settings.size) {
+      update.size = size
+    }
+
+    if (underground !== data.settings.underground) {
+      update.underground = underground
+    }
+
+    void save(update)
+  }
+
+  const handleTest = async () => {
+    setIsTesting(true)
+    setResult(null)
+
+    try {
+      const response = await fetchWeeklySettings()
+      setData((current) => (current ? { ...current, maloja: response.maloja } : response))
+    } catch (error) {
+      setResult({ ok: false, message: error instanceof Error ? error.message : t('errors.generic') })
+    } finally {
+      setIsTesting(false)
+    }
+  }
+
+  if (!data) {
+    return result ? (
+      <Notice tone="error">{result.message || t('errors.generic')}</Notice>
+    ) : (
+      <div className="flex items-center gap-2 text-sm text-muted">
+        <Spinner />
+      </div>
+    )
+  }
+
+  const { settings } = data
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <MalojaStatusPill status={data.maloja} />
+        <button type="button" onClick={() => void handleTest()} disabled={isTesting} className="btn btn-sm btn-outline">
+          <IconRefresh className={isTesting ? 'animate-spin' : ''} />
+          {t('settings.test')}
+        </button>
+      </div>
+
+      <label className="block space-y-2">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+          {t('weeklySettings.malojaUrl')}
+          {settings.malojaUrlSource === 'env' && malojaUrl === settings.malojaUrl ? (
+            <EnvBadge variable="MALOJA_URL" />
+          ) : null}
+        </span>
+        <input
+          type="url"
+          value={malojaUrl}
+          onChange={(event) => setMalojaUrl(event.target.value)}
+          placeholder="http://192.168.1.10:42010"
+          className="field h-10 px-3.5 text-sm"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <span className="block text-xs text-subtle">{t('weeklySettings.malojaUrlHint')}</span>
+      </label>
+
+      <label className="block space-y-2">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+          {t('weeklySettings.lastfmKey')}
+          {settings.lastfmKeySource === 'env' ? <EnvBadge variable="LASTFM_API_KEY" /> : null}
+        </span>
+        <input
+          type="password"
+          value={lastfmKey}
+          onChange={(event) => setLastfmKey(event.target.value)}
+          placeholder={settings.lastfmKeySet ? t('weeklySettings.lastfmKeyStored') : t('weeklySettings.lastfmKeyPlaceholder')}
+          className="field h-10 px-3.5 text-sm"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <span className="block text-xs text-subtle">
+          {t('weeklySettings.lastfmKeyHint')} {settings.lastfmKeySet ? t('weeklySettings.lastfmKeyKeep') : null}
+        </span>
+      </label>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="block space-y-2">
+          <span className="flex items-center justify-between gap-2 text-sm font-semibold text-fg">
+            {t('weeklySettings.size')}
+            <span className="font-mono text-muted">{size}</span>
+          </span>
+          <input
+            type="range"
+            min={10}
+            max={60}
+            step={5}
+            value={size}
+            onChange={(event) => setSize(Number(event.target.value))}
+            className="w-full accent-accent"
+          />
+        </label>
+
+        <label className="block space-y-2">
+          <span className="flex items-center justify-between gap-2 text-sm font-semibold text-fg">
+            {t('weeklySettings.underground')}
+            <span className="font-mono text-muted">{underground.toFixed(1)}</span>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={3}
+            step={0.5}
+            value={underground}
+            onChange={(event) => setUnderground(Number(event.target.value))}
+            className="w-full accent-accent"
+          />
+          <span className="block text-xs text-subtle">{t('weeklySettings.undergroundHint')}</span>
+        </label>
+      </div>
+
+      <label className="flex items-start gap-2.5 text-sm text-fg">
+        <input
+          type="checkbox"
+          checked={settings.deezerPlaylist}
+          onChange={(event) => void save({ deezerPlaylist: event.target.checked })}
+          disabled={isSaving}
+          className="mt-0.5 h-4 w-4 accent-accent"
+        />
+        <span>
+          {t('weeklySettings.deezerPlaylist')}
+          <span className="block text-xs text-subtle">{t('weeklySettings.deezerPlaylistHint')}</span>
+        </span>
+      </label>
+
+      {result ? <Notice tone={result.ok ? 'success' : 'error'}>{result.message}</Notice> : null}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
+        <button type="submit" disabled={isSaving} className="btn btn-primary">
+          {isSaving ? <Spinner className="h-3.5 w-3.5" /> : null}
+          {isSaving ? t('settings.saving') : t('settings.save')}
+        </button>
+        {settings.lastfmKeySource === 'settings' ? (
+          <button
+            type="button"
+            onClick={() => void save({ lastfmApiKey: null })}
+            disabled={isSaving}
+            className="btn btn-outline"
+          >
+            <IconKey />
+            {t('weeklySettings.removeLastfmKey')}
+          </button>
+        ) : null}
+      </div>
+    </form>
+  )
+}
+
 export function Settings() {
   const { t, language, setLanguage } = useLanguage()
   const { theme, setTheme } = useTheme()
@@ -680,6 +930,14 @@ export function Settings() {
         description={t('settings.navidromeDescription')}
       >
         <NavidromeSettingsForm />
+      </SettingsSection>
+
+      <SettingsSection
+        icon={<IconSparkles className="h-5 w-5" />}
+        title={t('weeklySettings.title')}
+        description={t('weeklySettings.description')}
+      >
+        <WeeklySettingsForm />
       </SettingsSection>
 
       <SettingsSection icon={<IconSun className="h-5 w-5" />} title={t('settings.appearanceTitle')}>
