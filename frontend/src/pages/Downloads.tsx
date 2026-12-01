@@ -27,6 +27,8 @@ import { useWantedReleasesStore } from '../store/useWantedReleasesStore'
 import { copyToClipboard } from '../utils/clipboard'
 
 const ACTIVE_POLL_INTERVAL_MS = 4000
+// The import worker re-checks covers every few minutes, so these states change less often.
+const COVER_WAIT_POLL_INTERVAL_MS = 30_000
 
 function isActive(item: WantedReleaseItem): boolean {
   return (
@@ -319,20 +321,25 @@ export function Downloads() {
     beets?.configured ? item.import?.status === 'imported' : item.download?.status === 'completed',
   ).length
   const hasActive = items.some(isActive)
+  const isWaitingForCover = items.some(
+    (item) => item.import?.status === 'waitingForCover' || item.import?.status === 'missingCover',
+  )
+  const pollInterval = hasActive ? ACTIVE_POLL_INTERVAL_MS : isWaitingForCover ? COVER_WAIT_POLL_INTERVAL_MS : null
 
   useEffect(() => {
     void refresh()
   }, [refresh])
 
-  // Poll only while deemix or beets is working on something from this list.
+  // Poll only while deemix or beets is working on something from this list (or waiting for a
+  // cover, which starts the import by itself once it is there).
   useEffect(() => {
-    if (!hasActive) {
+    if (!pollInterval) {
       return
     }
 
-    const interval = setInterval(() => void refresh(), ACTIVE_POLL_INTERVAL_MS)
+    const interval = setInterval(() => void refresh(), pollInterval)
     return () => clearInterval(interval)
-  }, [hasActive, refresh])
+  }, [pollInterval, refresh])
 
   const handleDownloadAll = async () => {
     setResult(null)
