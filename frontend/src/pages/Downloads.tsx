@@ -5,6 +5,7 @@ import { useMusicbrainzStatus } from '../hooks/useMusicbrainzStatus'
 import { BeetsStatus } from '../components/beets/BeetsStatus'
 import { DeemixStatus } from '../components/deemix/DeemixStatus'
 import { ReleaseLookup } from '../components/downloads/ReleaseLookup'
+import { ReleaseArtistLinks } from '../components/release/ReleaseArtistLinks'
 import { ReleaseMusicbrainzActions } from '../components/release/ReleaseMusicbrainzActions'
 import { ReleaseTypeTag } from '../components/release/ReleaseTypeTag'
 import { Artwork } from '../components/ui/Artwork'
@@ -186,9 +187,7 @@ function WantedReleaseRow({ item }: { item: WantedReleaseItem }) {
           <ReleaseTypeTag type={release.type} />
         </div>
         <p className="mt-0.5 truncate text-sm text-muted">
-          <Link to={`/artist/${release.artistId}`} className="font-semibold transition hover:text-accent-fg">
-            {release.artistName}
-          </Link>{' '}
+          <ReleaseArtistLinks release={release} linkClassName="font-semibold" />{' '}
           · {release.totalTracks} {t('release.tracks')}
         </p>
         {isDownloading && item.download ? (

@@ -1,13 +1,14 @@
-import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useMusicbrainzStatus } from '../../hooks/useMusicbrainzStatus'
 import { isReleaseInLibrary, useLibraryStore } from '../../store/useLibraryStore'
 import { useSeenReleasesStore } from '../../store/useSeenReleasesStore'
 import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
 import type { Release } from '../../types'
+import { getReleaseArtists } from '../../utils/releaseArtists'
 import { formatReleaseDate } from '../../utils/releaseDate'
 import { Artwork } from '../ui/Artwork'
 import { IconCheck, IconDownload, IconLibrary, IconMusic } from '../ui/icons'
+import { ReleaseArtistLinks } from './ReleaseArtistLinks'
 import { ReleaseMusicbrainzActions } from './ReleaseMusicbrainzActions'
 import { ReleaseTypeTag } from './ReleaseTypeTag'
 
@@ -69,13 +70,14 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
         <h3 className="truncate font-display text-base font-semibold text-fg" title={release.title}>
           {release.title}
         </h3>
-        <Link
-          to={`/artist/${release.artistId}`}
-          title={t('release.showArtist')}
-          className="block truncate text-sm font-semibold text-muted transition hover:text-accent-fg"
+        <p
+          className="truncate text-sm font-semibold text-muted"
+          title={getReleaseArtists(release)
+            .map((artist) => artist.name)
+            .join(', ')}
         >
-          {release.artistName}
-        </Link>
+          <ReleaseArtistLinks release={release} />
+        </p>
         <p className="mt-1 text-xs text-subtle">
           {formatReleaseDate(release, locale)} · {release.totalTracks} {t('release.tracks')}
         </p>
