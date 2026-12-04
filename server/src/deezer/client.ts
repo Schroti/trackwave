@@ -116,12 +116,35 @@ interface DeezerAlbumDetailResponse {
     id: number
     name: string
   }
+  contributors?: Array<{ id: number; name: string; role?: string }>
   tracks?: {
     data: Array<{
       id?: number
       title: string
     }>
   }
+}
+
+// Main artists of a release, album artist first (collabs list several, features are not "Main").
+function mainDeezerArtists(
+  details: DeezerAlbumDetailResponse,
+  fallback?: { id: number | string; name: string },
+): Array<{ id: string; name: string }> {
+  const candidates = [
+    details.artist ?? fallback,
+    ...asArray<{ id: number; name: string; role?: string }>(details.contributors).filter(
+      (contributor) => contributor.role === 'Main',
+    ),
+  ]
+  const artists = new Map<string, { id: string; name: string }>()
+
+  for (const candidate of candidates) {
+    if (candidate?.id != null && candidate.name && !artists.has(String(candidate.id))) {
+      artists.set(String(candidate.id), { id: String(candidate.id), name: candidate.name })
+    }
+  }
+
+  return Array.from(artists.values())
 }
 
 function normalizeTitle(value: string): string {
@@ -485,6 +508,7 @@ export async function fetchDeezerArtistReleases(artistId: string, limit: number 
           id: String(item.id),
           artistId: String(details.artist?.id ?? item.artist?.id ?? artist.id ?? artistId),
           artistName,
+          artists: mainDeezerArtists(details, item.artist ?? artist),
           title,
           type: releaseType,
           releaseDate: effectiveReleaseDate,
@@ -505,6 +529,7 @@ export interface DeezerLookupRelease {
   id: string
   artistId: string
   artistName: string
+  artists: Array<{ id: string; name: string }>
   title: string
   type: 'album' | 'single' | 'compilation'
   releaseDate: string
@@ -540,6 +565,7 @@ export async function fetchDeezerRelease(albumId: string): Promise<DeezerLookupR
     id: String(details.id),
     artistId: String(details.artist?.id ?? ''),
     artistName: details.artist?.name ?? '',
+    artists: mainDeezerArtists(details),
     title: details.title,
     type: normalizeRecordType(details.record_type),
     releaseDate,

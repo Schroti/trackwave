@@ -163,6 +163,7 @@ function toSpotifyRelease(
     id: item.id,
     artistId: firstArtist?.id ?? fallbackArtistId,
     artistName: firstArtist?.name ?? 'Unknown artist',
+    artists: item.artists.map((artist) => ({ id: artist.id, name: artist.name })),
     title: item.name,
     type: item.album_type,
     releaseDate: item.release_date,
@@ -179,6 +180,7 @@ function toDeezerRelease(item: {
   id: string
   artistId: string
   artistName: string
+  artists: Array<{ id: string; name: string }>
   title: string
   type: 'album' | 'single' | 'compilation'
   releaseDate: string
@@ -191,6 +193,7 @@ function toDeezerRelease(item: {
     id: item.id,
     artistId: item.artistId,
     artistName: item.artistName,
+    artists: item.artists,
     title: item.title,
     type: item.type,
     releaseDate: item.releaseDate,

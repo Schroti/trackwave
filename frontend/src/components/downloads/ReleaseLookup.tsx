@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { lookupReleases, type ReleaseLookupItem, type ReleaseLookupResponse } from '../../services/api'
 import { useArtistStore } from '../../store/useArtistStore'
 import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
+import { ReleaseArtistLinks } from '../release/ReleaseArtistLinks'
 import { ReleaseTypeTag } from '../release/ReleaseTypeTag'
 import { Artwork } from '../ui/Artwork'
 import { Notice } from '../ui/Notice'
@@ -35,9 +35,7 @@ function LookupRow({ item }: { item: ReleaseLookupItem }) {
           <ReleaseTypeTag type={release.type} />
         </div>
         <p className="mt-0.5 truncate text-sm text-muted">
-          <Link to={`/artist/${release.artistId}`} className="font-semibold transition hover:text-accent-fg">
-            {release.artistName}
-          </Link>
+          <ReleaseArtistLinks release={release} linkClassName="font-semibold" />
           {isFollowing ? ` · ${t('downloads.lookupFollowed')}` : ''} · {release.releaseDate.slice(0, 4)} ·{' '}
           {release.totalTracks} {t('release.tracks')}
         </p>
