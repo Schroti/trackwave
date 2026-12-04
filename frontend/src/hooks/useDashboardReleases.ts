@@ -77,6 +77,27 @@ function getIsoWeekInfo(dateUtc: Date): { week: number; year: number } {
   return { week, year }
 }
 
+// A collab release (e.g. two main artists) comes back once per followed artist; show it once.
+// The release date can differ per artist because of the older-track backfill, so keep the earliest.
+function dedupeReleases(releases: Release[]): Release[] {
+  const byId = new Map<string, Release>()
+
+  for (const release of releases) {
+    const key = `${release.provider}:${release.id}`
+    const existing = byId.get(key)
+
+    if (
+      !existing ||
+      releaseDateToTimestamp(release.releaseDate, release.releaseDatePrecision) <
+        releaseDateToTimestamp(existing.releaseDate, existing.releaseDatePrecision)
+    ) {
+      byId.set(key, release)
+    }
+  }
+
+  return Array.from(byId.values())
+}
+
 export function useDashboardReleases() {
   const followedArtists = useArtistStore((state) => state.followedArtists)
   const [releases, setReleases] = useState<Release[]>([])
@@ -102,7 +123,7 @@ export function useDashboardReleases() {
 
     try {
       const responses = await runWithConcurrency(tasks, MAX_CONCURRENT_REQUESTS)
-      const combined = responses.flat().sort((a, b) => {
+      const combined = dedupeReleases(responses.flat()).sort((a, b) => {
         return (
           releaseDateToTimestamp(b.releaseDate, b.releaseDatePrecision) -
           releaseDateToTimestamp(a.releaseDate, a.releaseDatePrecision)
