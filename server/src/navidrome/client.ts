@@ -35,6 +35,9 @@ export interface LibraryAlbum {
   id: string
   name: string
   artist: string
+  // Each credited album artist on its own; only filled by Navidrome versions with OpenSubsonic.
+  artists: string[]
+  songCount: number
   mbid: string | null
 }
 
@@ -42,6 +45,8 @@ interface SubsonicAlbum {
   id: string
   name?: string
   artist?: string
+  artists?: Array<{ name?: string }>
+  songCount?: number
   musicBrainzId?: string
 }
 
@@ -148,6 +153,8 @@ async function loadAlbums(): Promise<LibraryAlbum[]> {
         id: album.id,
         name: album.name ?? '',
         artist: album.artist ?? '',
+        artists: (album.artists ?? []).map((entry) => entry.name ?? '').filter(Boolean),
+        songCount: Number(album.songCount ?? 0),
         mbid: album.musicBrainzId || null,
       })),
     )

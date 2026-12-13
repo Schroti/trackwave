@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArtistList } from '../components/artist/ArtistList'
+import { FollowSuggestions } from '../components/artist/FollowSuggestions'
 import { SearchBar } from '../components/ui/SearchBar'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -10,12 +11,17 @@ import { useLanguage } from '../contexts/LanguageContext'
 import { useArtistStore } from '../store/useArtistStore'
 
 type SortBy = 'followedAt' | 'name'
+type Tab = 'followed' | 'suggestions'
 
 export function MyArtists() {
   const { t } = useLanguage()
   const followedArtists = useArtistStore((state) => state.followedArtists)
   const [query, setQuery] = useState('')
   const [sortBy, setSortBy] = useState<SortBy>('name')
+  // In the URL, so the suggestions tab survives a reload and can be linked to.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab: Tab = searchParams.get('tab') === 'suggestions' ? 'suggestions' : 'followed'
+  const setTab = (next: Tab) => setSearchParams(next === 'suggestions' ? { tab: next } : {}, { replace: true })
 
   const visibleArtists = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
@@ -50,7 +56,19 @@ export function MyArtists() {
         subtitle={t('artists.subtitle')}
       />
 
-      {followedArtists.length ? (
+      <SegmentedControl<Tab>
+        ariaLabel={t('suggestions.tabsLabel')}
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'followed', label: t('suggestions.tabFollowed') },
+          { value: 'suggestions', label: t('suggestions.tabSuggestions') },
+        ]}
+      />
+
+      {tab === 'suggestions' ? (
+        <FollowSuggestions />
+      ) : followedArtists.length ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-[220px] flex-1">

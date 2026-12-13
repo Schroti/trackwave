@@ -8,6 +8,7 @@ import lookupRoutes from './routes/lookup.js'
 import musicRoutes from './routes/music.js'
 import musicbrainzRoutes from './routes/musicbrainz.js'
 import settingsRoutes from './routes/settings.js'
+import suggestionRoutes from './routes/suggestions.js'
 import wantedRoutes from './routes/wanted.js'
 import weeklyRoutes from './routes/weekly.js'
 import { startPlaylistWatcher } from './discovery/playlistWatcher.js'
@@ -38,6 +39,7 @@ app.use('/api/settings', settingsRoutes)
 app.use('/api/library', libraryRoutes)
 app.use('/api/lookup', lookupRoutes)
 app.use('/api/weekly', weeklyRoutes)
+app.use('/api/suggestions', suggestionRoutes)
 
 if (isProduction) {
   const __filename = fileURLToPath(import.meta.url)

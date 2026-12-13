@@ -384,6 +384,8 @@ export interface LibraryAlbum {
   id: string
   name: string
   artist: string
+  artists: string[]
+  songCount: number
   mbid: string | null
 }
 
@@ -616,4 +618,48 @@ export async function unbanWeeklyArtist(artistId: string): Promise<WeeklyRespons
 
 export function weeklyPreviewUrl(trackId: string): string {
   return `/api/weekly/tracks/${encodeURIComponent(trackId)}/preview`
+}
+
+export interface FollowSuggestion {
+  key: string
+  name: string
+  library: { albums: number; songs: number } | null
+  recent: { scrobbles: number } | null
+  // The Deezer artist the name was matched to; null when Deezer found nobody.
+  artist: Artist | null
+  exactMatch: boolean
+}
+
+export interface FollowSuggestionIgnore {
+  key: string
+  name: string
+  ignoredAt: string
+}
+
+export interface FollowSuggestionsResponse {
+  navidromeConfigured: boolean
+  malojaConfigured: boolean
+  recentDays: number
+  library: FollowSuggestion[]
+  recent: FollowSuggestion[]
+  ignored: FollowSuggestionIgnore[]
+  errors: string[]
+}
+
+export async function fetchFollowSuggestions(): Promise<FollowSuggestionsResponse> {
+  return parseJsonResponse<FollowSuggestionsResponse>(await fetch('/api/suggestions'))
+}
+
+export async function ignoreFollowSuggestion(name: string): Promise<FollowSuggestionIgnore[]> {
+  const response = await fetch('/api/suggestions/ignores', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  return (await parseJsonResponse<{ ignored: FollowSuggestionIgnore[] }>(response)).ignored
+}
+
+export async function restoreFollowSuggestion(key: string): Promise<FollowSuggestionIgnore[]> {
+  const response = await fetch(`/api/suggestions/ignores/${encodeURIComponent(key)}`, { method: 'DELETE' })
+  return (await parseJsonResponse<{ ignored: FollowSuggestionIgnore[] }>(response)).ignored
 }

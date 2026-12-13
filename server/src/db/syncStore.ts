@@ -780,3 +780,30 @@ export function addRecommendationBan(provider: ProviderId, artistId: string, art
 export function removeRecommendationBan(provider: ProviderId, artistId: string): void {
   ensureDb().prepare('DELETE FROM recommendation_bans WHERE provider = ? AND artist_id = ?').run(provider, artistId)
 }
+
+export interface FollowSuggestionIgnore {
+  key: string
+  name: string
+  ignoredAt: string
+}
+
+export function getFollowSuggestionIgnores(): FollowSuggestionIgnore[] {
+  const rows = ensureDb()
+    .prepare('SELECT artist_key, artist_name, ignored_at FROM follow_suggestion_ignores ORDER BY ignored_at DESC')
+    .all() as Array<{ artist_key: string; artist_name: string; ignored_at: string }>
+
+  return rows.map((row) => ({ key: row.artist_key, name: row.artist_name, ignoredAt: row.ignored_at }))
+}
+
+export function addFollowSuggestionIgnore(key: string, name: string): void {
+  ensureDb()
+    .prepare(
+      `INSERT INTO follow_suggestion_ignores (artist_key, artist_name, ignored_at) VALUES (?, ?, ?)
+       ON CONFLICT(artist_key) DO NOTHING`,
+    )
+    .run(key, name, new Date().toISOString())
+}
+
+export function removeFollowSuggestionIgnore(key: string): void {
+  ensureDb().prepare('DELETE FROM follow_suggestion_ignores WHERE artist_key = ?').run(key)
+}

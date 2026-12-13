@@ -17,6 +17,7 @@ import {
   IconSparkles,
 } from '../components/ui/icons'
 import { useLanguage } from '../contexts/LanguageContext'
+import { fill } from '../i18n/fill'
 import {
   banWeeklyArtist,
   fetchWeekly,
@@ -29,10 +30,6 @@ import {
 import { useWantedReleasesStore } from '../store/useWantedReleasesStore'
 
 const POLL_INTERVAL_MS = 3_000
-
-function fill(text: string, values: Record<string, string | number>): string {
-  return Object.entries(values).reduce((result, [key, value]) => result.replace(`{${key}}`, String(value)), text)
-}
 
 interface TrackRowProps {
   track: WeeklyTrack

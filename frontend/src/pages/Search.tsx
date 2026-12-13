@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArtistSearchResult } from '../components/artist/ArtistSearchResult'
 import { BrandIcon } from '../components/ui/BrandIcon'
 import { SearchBar } from '../components/ui/SearchBar'
@@ -13,7 +13,9 @@ import { useArtistStore } from '../store/useArtistStore'
 
 export function Search() {
   const { t } = useLanguage()
-  const [query, setQuery] = useState('')
+  const [searchParams] = useSearchParams()
+  // ?q= prefills the search, e.g. from a follow suggestion Deezer couldn't match by name.
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
   const { artists, isLoading, error } = useArtistSearch(query)
   const selectedProvider = useArtistStore((state) => state.selectedProvider)
   const hasQuery = Boolean(query.trim())
