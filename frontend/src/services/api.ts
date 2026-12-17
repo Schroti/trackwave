@@ -592,6 +592,8 @@ export interface MalojaStatus {
   reachable: boolean
   version?: string
   error?: string
+  login?: 'ok' | 'missing' | 'rejected' | 'failed'
+  loginError?: string
 }
 
 export interface WeeklySettingsResponse {

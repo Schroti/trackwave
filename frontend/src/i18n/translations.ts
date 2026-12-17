@@ -52,6 +52,9 @@ export const translations = {
       malojaConnected: 'Maloja connected',
       malojaNotConfigured: 'Maloja is not set up',
       malojaUnreachable: 'Maloja is not reachable',
+      malojaNoPassword: 'no password, read only',
+      malojaPasswordRejected: 'password does not work',
+      malojaCanEdit: 'can edit',
       lastfmKey: 'Last.fm API key',
       lastfmKeyHint:
         'Optional. Adds Last.fm\'s similar artists and similar songs. Free at last.fm/api/account/create.',
@@ -60,7 +63,7 @@ export const translations = {
       lastfmKeyKeep: 'Leave empty to keep the stored key.',
       removeLastfmKey: 'Remove Last.fm key',
       malojaPassword: 'Maloja password',
-      malojaPasswordHint: 'Optional. Maloja\'s admin password, only used to move singles into their album (Library page).',
+      malojaPasswordHint: 'Optional. Maloja\'s admin password, only used to tidy up Maloja on the Library page. It is checked against Maloja before it is stored.',
       malojaPasswordKeep: 'Leave empty to keep the stored password.',
       removeMalojaPassword: 'Remove Maloja password',
       size: 'Songs per mix',
@@ -80,7 +83,7 @@ export const translations = {
       malojaHint:
         'Maloja keeps a song on the album it saw first, so songs you heard as a single still count for the single. This moves them (and their scrobbles) to the album.',
       malojaMissing: 'Maloja is not set up.',
-      malojaPasswordMissing: 'Changing Maloja needs its admin password, set it under Weekly mix in the settings.',
+      malojaPasswordMissing: 'Changing Maloja needs its admin password: enter it in the Maloja card in the settings.',
       malojaClean: 'Maloja has no songs left on a single that is also on an album.',
       applyFix: 'Move to album',
       applyAll: 'Move all ({count})',
@@ -281,6 +284,7 @@ export const translations = {
       featuresHint: 'How Trackwave finds and suggests music, and how it looks.',
       service: {
         ok: 'Connected',
+        warn: 'Limited',
         error: 'Problem',
         off: 'Not set up',
         loading: 'Checking...',
@@ -453,6 +457,9 @@ export const translations = {
       malojaConnected: 'Maloja verbunden',
       malojaNotConfigured: 'Maloja ist nicht eingerichtet',
       malojaUnreachable: 'Maloja ist nicht erreichbar',
+      malojaNoPassword: 'ohne Passwort, nur lesen',
+      malojaPasswordRejected: 'Passwort funktioniert nicht',
+      malojaCanEdit: 'Bearbeiten möglich',
       lastfmKey: 'Last.fm-API-Key',
       lastfmKeyHint:
         'Optional. Ergänzt ähnliche Artists und ähnliche Songs von Last.fm. Kostenlos unter last.fm/api/account/create.',
@@ -461,7 +468,7 @@ export const translations = {
       lastfmKeyKeep: 'Leer lassen, um den gespeicherten Key zu behalten.',
       removeLastfmKey: 'Last.fm-Key entfernen',
       malojaPassword: 'Maloja-Passwort',
-      malojaPasswordHint: 'Optional. Das Admin-Passwort von Maloja, nur um Singles ins Album zu übernehmen (Seite Bibliothek).',
+      malojaPasswordHint: 'Optional. Das Admin-Passwort von Maloja, nur zum Aufräumen von Maloja auf der Seite Bibliothek. Es wird vor dem Speichern bei Maloja geprüft.',
       malojaPasswordKeep: 'Leer lassen, um das gespeicherte Passwort zu behalten.',
       removeMalojaPassword: 'Maloja-Passwort entfernen',
       size: 'Songs pro Mix',
@@ -481,7 +488,7 @@ export const translations = {
       malojaHint:
         'Maloja ordnet einen Song dem Album zu, unter dem er zuerst gehört wurde. Als Single gehörte Songs zählen deshalb weiter für die Single. Hier wandern sie (samt Scrobbles) ins Album.',
       malojaMissing: 'Maloja ist nicht eingerichtet.',
-      malojaPasswordMissing: 'Für Änderungen in Maloja braucht es das Admin-Passwort, hinterlege es in den Einstellungen unter Weekly-Mix.',
+      malojaPasswordMissing: 'Für Änderungen in Maloja braucht es das Admin-Passwort: trag es in den Einstellungen in der Maloja-Karte ein.',
       malojaClean: 'In Maloja hängt kein Song mehr an einer Single, die auch auf einem Album ist.',
       applyFix: 'Ins Album',
       applyAll: 'Alle übernehmen ({count})',
@@ -683,6 +690,7 @@ export const translations = {
       featuresHint: 'Wie Trackwave Musik findet und vorschlägt, und wie es aussieht.',
       service: {
         ok: 'Verbunden',
+        warn: 'Eingeschränkt',
         error: 'Problem',
         off: 'Nicht eingerichtet',
         loading: 'Wird geprüft...',

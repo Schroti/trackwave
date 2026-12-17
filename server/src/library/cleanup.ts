@@ -471,8 +471,15 @@ async function load(force: boolean): Promise<AnalysisState> {
   return pending
 }
 
+// The connection flags are read fresh, so a password saved in the meantime counts right away.
 export async function getCleanupAnalysis(force = false): Promise<CleanupAnalysis> {
-  return (await load(force)).analysis
+  const { analysis } = await load(force)
+  return { ...analysis, malojaEditable: isMalojaEditable(), beetsConfigured: isBeetsConfigured() }
+}
+
+// After the Maloja or Navidrome connection changed.
+export function forgetCleanupAnalysis(): void {
+  cache = null
 }
 
 // Applies the fixes with these keys (all when keys is empty); returns how many were done and

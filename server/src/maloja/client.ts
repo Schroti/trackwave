@@ -172,9 +172,7 @@ export function forgetMalojaSession(): void {
   session = null
 }
 
-async function malojaLogin(url: string): Promise<string> {
-  const password = getMalojaPassword()
-
+async function malojaLogin(url: string, password = getMalojaPassword()): Promise<string> {
   if (!password) {
     throw new Error('Set the Maloja password in the settings to edit Maloja.')
   }
@@ -245,11 +243,39 @@ export async function renameMalojaAlbum(albumId: number, title: string): Promise
   await malojaEditRequest('edit_album', { id: albumId, albumtitle: title })
 }
 
+// Checks a password before it is stored; throws with Maloja's answer when it doesn't work.
+export async function verifyMalojaPassword(url: string, password: string): Promise<void> {
+  const cookie = await malojaLogin(url.replace(/\/+$/, ''), password)
+  session = { url: url.replace(/\/+$/, ''), cookie }
+}
+
 export interface MalojaStatus {
   configured: boolean
   reachable: boolean
   version?: string
   error?: string
+  // Whether Trackwave can edit Maloja: logged in, no password stored, or the login failed.
+  login?: 'ok' | 'missing' | 'rejected' | 'failed'
+  loginError?: string
+}
+
+async function getLoginState(url: string): Promise<Pick<MalojaStatus, 'login' | 'loginError'>> {
+  if (!getMalojaPassword()) {
+    return { login: 'missing' }
+  }
+
+  // An existing session was made with the stored password; Maloja keeps sessions for a long time.
+  if (session?.url === url) {
+    return { login: 'ok' }
+  }
+
+  try {
+    session = { url, cookie: await malojaLogin(url) }
+    return { login: 'ok' }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Maloja login failed.'
+    return { login: /rejected/i.test(message) ? 'rejected' : 'failed', loginError: message }
+  }
 }
 
 export async function getMalojaStatus(): Promise<MalojaStatus> {
@@ -267,7 +293,7 @@ export async function getMalojaStatus(): Promise<MalojaStatus> {
     }
 
     const body = (await response.json()) as { versionstring?: string }
-    return { configured: true, reachable: true, version: body.versionstring }
+    return { configured: true, reachable: true, version: body.versionstring, ...(await getLoginState(url)) }
   } catch (error) {
     return { configured: true, reachable: false, error: error instanceof Error ? error.message : 'Maloja unreachable' }
   }

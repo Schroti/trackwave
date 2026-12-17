@@ -326,7 +326,7 @@ export function Library() {
                 {!data.malojaEditable && data.malojaFixes.length ? (
                   <Notice tone="info">
                     {t('library.malojaPasswordMissing')}{' '}
-                    <Link to="/settings" className="underline">
+                    <Link to="/settings#service-maloja" className="underline">
                       {t('downloads.openSettings')}
                     </Link>
                   </Notice>

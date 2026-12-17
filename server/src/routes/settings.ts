@@ -9,7 +9,8 @@ import {
 } from '../discovery/playlistWatcher.js'
 import { getNavidromeSettings, getNavidromeStatus, updateNavidromeSettings } from '../navidrome/client.js'
 import { verifyDeezerGwLogin } from '../deezer/gwClient.js'
-import { forgetMalojaSession, getMalojaStatus } from '../maloja/client.js'
+import { forgetMalojaSession, getMalojaStatus, verifyMalojaPassword } from '../maloja/client.js'
+import { forgetCleanupAnalysis } from '../library/cleanup.js'
 import { kickImportWorker } from '../wanted/importWorker.js'
 import { resyncDeezerPlaylist } from '../weekly/service.js'
 import { getWeeklySettings, updateWeeklySettings, type WeeklySettingsUpdate } from '../weekly/settings.js'
@@ -262,10 +263,32 @@ router.put('/weekly', async (req, res) => {
     update.deezerPlaylist = body.deezerPlaylist
   }
 
+  // A new password is only stored once Maloja accepts it.
+  if (update.malojaPassword) {
+    const url = update.malojaUrl !== undefined ? (update.malojaUrl?.trim() ?? '') : getWeeklySettings().malojaUrl
+
+    if (!url) {
+      res.status(400).json({ message: 'Set the Maloja URL before the password.' })
+      return
+    }
+
+    try {
+      await verifyMalojaPassword(url, update.malojaPassword)
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : 'Maloja login failed.' })
+      return
+    }
+  }
+
   updateWeeklySettings(update)
 
   if (update.malojaUrl !== undefined || update.malojaPassword !== undefined) {
-    forgetMalojaSession()
+    // Keeps the session verifyMalojaPassword just opened, unless the URL changed without a password.
+    if (!update.malojaPassword) {
+      forgetMalojaSession()
+    }
+
+    forgetCleanupAnalysis()
   }
 
   if (update.deezerPlaylist) {

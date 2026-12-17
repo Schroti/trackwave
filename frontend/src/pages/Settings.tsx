@@ -641,13 +641,29 @@ function MalojaStatusPill({ status }: { status: WeeklySettingsResponse['maloja']
     return null
   }
 
-  const [dotClass, text] = !status.configured
-    ? ['bg-slate-400', t('weeklySettings.malojaNotConfigured')]
-    : status.reachable
-      ? ['bg-emerald-500', `${t('weeklySettings.malojaConnected')}${status.version ? ` (${status.version})` : ''}`]
-      : ['bg-red-500', t('weeklySettings.malojaUnreachable')]
+  const version = status.version ? ` (${status.version})` : ''
+  const [dotClass, text, title] = !status.configured
+    ? ['bg-slate-400', t('weeklySettings.malojaNotConfigured'), status.error]
+    : !status.reachable
+      ? ['bg-red-500', t('weeklySettings.malojaUnreachable'), status.error]
+      : status.login === 'missing'
+        ? ['bg-amber-500', `${t('weeklySettings.malojaConnected')}${version} · ${t('weeklySettings.malojaNoPassword')}`, undefined]
+        : status.login === 'rejected' || status.login === 'failed'
+          ? ['bg-red-500', `${t('weeklySettings.malojaConnected')}${version} · ${t('weeklySettings.malojaPasswordRejected')}`, status.loginError]
+          : ['bg-emerald-500', `${t('weeklySettings.malojaConnected')}${version} · ${t('weeklySettings.malojaCanEdit')}`, undefined]
 
-  return <StatusPill dotClass={dotClass} text={text} live={status.reachable} title={status.error} />
+  return <StatusPill dotClass={dotClass} text={text} live={status.reachable} title={title} />
+}
+
+// Reachable but without a working password, Maloja can be read but not edited.
+function malojaState(status: WeeklySettingsResponse['maloja'] | null): ServiceState {
+  const state = connectionState(status)
+
+  if (state !== 'ok' || !status) {
+    return state
+  }
+
+  return status.login === 'missing' ? 'warn' : status.login === 'rejected' || status.login === 'failed' ? 'error' : 'ok'
 }
 
 type WeeklySettingsUpdate = Parameters<typeof saveWeeklySettings>[0]
@@ -1001,10 +1017,12 @@ function WeeklyMixForm({ state }: { state: WeeklySettingsState }) {
   )
 }
 
-type ServiceId = 'deemix' | 'beets' | 'navidrome' | 'maloja' | 'lastfm'
+const serviceIds = ['deemix', 'beets', 'navidrome', 'maloja', 'lastfm'] as const
+type ServiceId = (typeof serviceIds)[number]
 
-// Connected, set up but failing, not set up (or optional and unused), or still being checked.
-type ServiceState = 'ok' | 'error' | 'off' | 'loading'
+// Connected, working with limits, set up but failing, not set up (or optional and unused), or
+// still being checked.
+type ServiceState = 'ok' | 'warn' | 'error' | 'off' | 'loading'
 
 function connectionState(status: { configured: boolean; reachable: boolean; loggedIn?: boolean } | null): ServiceState {
   if (!status) {
@@ -1020,6 +1038,7 @@ function connectionState(status: { configured: boolean; reachable: boolean; logg
 
 const serviceStateDots: Record<ServiceState, string> = {
   ok: 'bg-emerald-500',
+  warn: 'bg-amber-500',
   error: 'bg-red-500',
   off: 'bg-slate-400',
   loading: 'bg-slate-300 dark:bg-slate-600 animate-pulse',
@@ -1092,8 +1111,17 @@ export function Settings() {
     beets: 'loading',
     navidrome: 'loading',
   })
-  // Sections the user opened or closed; the rest are open only while something is wrong.
-  const [toggled, setToggled] = useState<Partial<Record<ServiceId, boolean>>>({})
+  // Sections the user opened or closed; the rest are open only while something is wrong. A link
+  // like /settings#service-maloja opens that one.
+  const [toggled, setToggled] = useState<Partial<Record<ServiceId, boolean>>>(() => {
+    const id = window.location.hash.replace('#service-', '')
+    return (serviceIds as readonly string[]).includes(id) ? { [id]: true } : {}
+  })
+
+  useEffect(() => {
+    const element = window.location.hash ? document.getElementById(window.location.hash.slice(1)) : null
+    element?.scrollIntoView({ block: 'start' })
+  }, [])
 
   const reportState = useCallback(
     (id: 'deemix' | 'beets' | 'navidrome') => (state: ServiceState) =>
@@ -1106,11 +1134,12 @@ export function Settings() {
 
   const serviceStates: Record<ServiceId, ServiceState> = {
     ...states,
-    maloja: weekly.loadError !== null ? 'error' : connectionState(weekly.data?.maloja ?? null),
+    maloja: weekly.loadError !== null ? 'error' : malojaState(weekly.data?.maloja ?? null),
     lastfm: !weekly.data ? 'loading' : weekly.data.settings.lastfmKeySet ? 'ok' : 'off',
   }
 
-  const isOpen = (id: ServiceId) => toggled[id] ?? serviceStates[id] === 'error'
+  const isOpen = (id: ServiceId) =>
+    toggled[id] ?? (serviceStates[id] === 'error' || serviceStates[id] === 'warn')
   const setOpen = (id: ServiceId) => (open: boolean) =>
     setToggled((current) => (current[id] === open ? current : { ...current, [id]: open }))
 
