@@ -193,7 +193,18 @@ async function malojaLogin(url: string, password = getMalojaPassword()): Promise
   return `${body.cookie_name}=${body.token}`
 }
 
-async function malojaEditRequest(endpoint: string, payload: Record<string, unknown>, retry = true): Promise<void> {
+// Maloja answers like this when a rename would clash with an album it already has.
+export class MalojaConflictError extends Error {}
+
+// Maloja rebuilds its caches after every edit and its SQLite database can stay locked meanwhile;
+// requests then fail with a bare 500 after 30 seconds. Edits are spaced out and retried.
+const EDIT_SPACING_MS = 400
+const EDIT_RETRY_DELAYS_MS = [5_000, 15_000]
+let lastEditAt = 0
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function malojaEditRequest(endpoint: string, payload: Record<string, unknown>, attempt = 0, relogin = true): Promise<void> {
   const url = getMalojaUrl()
 
   if (!url) {
@@ -204,6 +215,9 @@ async function malojaEditRequest(endpoint: string, payload: Record<string, unkno
     session = { url, cookie: await malojaLogin(url) }
   }
 
+  await wait(Math.max(0, lastEditAt + EDIT_SPACING_MS - Date.now()))
+  lastEditAt = Date.now()
+
   const response = await fetch(`${url}/apis/mlj_1/${endpoint}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: session.cookie },
@@ -211,16 +225,22 @@ async function malojaEditRequest(endpoint: string, payload: Record<string, unkno
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   const body = (await response.json().catch(() => ({}))) as { status?: string; error?: { desc?: string } | string }
+  const desc = typeof body.error === 'string' ? body.error : body.error?.desc
 
   // The session expired: log in again once.
-  if (response.status === 403 && retry) {
+  if (response.status === 403 && relogin) {
     session = null
-    return malojaEditRequest(endpoint, payload, false)
+    return malojaEditRequest(endpoint, payload, attempt, false)
+  }
+
+  if (response.status >= 500 && !desc && attempt < EDIT_RETRY_DELAYS_MS.length) {
+    await wait(EDIT_RETRY_DELAYS_MS[attempt])
+    return malojaEditRequest(endpoint, payload, attempt + 1, relogin)
   }
 
   if (!response.ok || body.status === 'failure' || body.status === 'error') {
-    const desc = typeof body.error === 'string' ? body.error : body.error?.desc
-    throw new Error(desc ?? `Maloja error ${response.status} on ${endpoint}`)
+    const message = desc ?? `Maloja error ${response.status} on ${endpoint}`
+    throw /already exists/i.test(message) ? new MalojaConflictError(message) : new Error(message)
   }
 }
 

@@ -8,6 +8,7 @@ import {
   getMalojaTracks,
   isMalojaConfigured,
   isMalojaEditable,
+  MalojaConflictError,
   mergeMalojaAlbums,
   mergeMalojaTracks,
   renameMalojaAlbum,
@@ -86,6 +87,9 @@ interface MalojaPlan {
   fix: MalojaFix
   steps: MalojaStep[]
   rename: { albumId: number; title: string } | null
+  // The library album the songs belong to, and the artists to look for it under in Maloja.
+  targetLibraryId: string
+  targetArtists: string[]
 }
 
 interface AnalysisState {
@@ -335,6 +339,8 @@ function planMalojaFixes(
       },
       steps,
       rename,
+      targetLibraryId: target.id,
+      targetArtists: [...new Set([...targetArtists, ...from.artists])],
     })
   }
 
@@ -490,6 +496,10 @@ export async function applyMalojaFixes(keys: string[]): Promise<{ applied: numbe
   const errors: string[] = []
   let applied = 0
 
+  // Album a rename in this run turned into the library album: further singles of the same
+  // album are moved there instead of being renamed too (Maloja refuses a second album of that name).
+  const createdAlbums = new Map<string, number>()
+
   for (const plan of selected) {
     if (!plan.fix.mode) {
       continue
@@ -497,7 +507,9 @@ export async function applyMalojaFixes(keys: string[]): Promise<{ applied: numbe
 
     try {
       if (plan.rename) {
-        await renameMalojaAlbum(plan.rename.albumId, plan.rename.title)
+        await applyRename(plan, createdAlbums)
+        applied += 1
+        continue
       }
 
       const merges = plan.steps.filter((step) => step.type === 'merge')
@@ -527,6 +539,38 @@ export async function applyMalojaFixes(keys: string[]): Promise<{ applied: numbe
 
   cache = null
   return { applied, errors }
+}
+
+// Renames the single's album to the library album, or moves its songs onto that album when Maloja
+// has it by now (made by an earlier rename, in this run or before).
+async function applyRename(plan: MalojaPlan, createdAlbums: Map<string, number>): Promise<void> {
+  const trackIds = plan.fix.tracks.map((track) => track.id)
+  const known = createdAlbums.get(plan.targetLibraryId)
+
+  if (known !== undefined) {
+    await associateMalojaTracksToAlbum(known, trackIds)
+    return
+  }
+
+  try {
+    await renameMalojaAlbum(plan.rename!.albumId, plan.rename!.title)
+    createdAlbums.set(plan.targetLibraryId, plan.rename!.albumId)
+  } catch (error) {
+    if (!(error instanceof MalojaConflictError)) {
+      throw error
+    }
+
+    const existing = (await getMalojaAlbums())
+      .filter((album) => titleKey(album.title) === titleKey(plan.rename!.title) && artistsOverlap(album.artists, plan.targetArtists))
+      .sort((left, right) => right.scrobbles - left.scrobbles)[0]
+
+    if (!existing) {
+      throw error
+    }
+
+    await associateMalojaTracksToAlbum(existing.id, trackIds)
+    createdAlbums.set(plan.targetLibraryId, existing.id)
+  }
 }
 
 // Merges the split album entries with these keys (all when keys is empty).
