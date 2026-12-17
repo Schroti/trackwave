@@ -5,6 +5,7 @@ import { getSetting, setSetting } from '../db/syncStore.js'
 import { resolveSetting, type SettingSource } from '../settingValue.js'
 
 const MALOJA_URL_SETTING = 'weekly.malojaUrl'
+const MALOJA_PASSWORD_SETTING = 'maloja.password'
 const LASTFM_KEY_SETTING = 'weekly.lastfmApiKey'
 const SIZE_SETTING = 'weekly.size'
 const UNDERGROUND_SETTING = 'weekly.underground'
@@ -19,6 +20,9 @@ export const MAX_UNDERGROUND = 3
 export interface WeeklySettings {
   malojaUrl: string
   malojaUrlSource: SettingSource
+  // Maloja's admin password, only needed to merge singles into albums (write-only).
+  malojaPasswordSet: boolean
+  malojaPasswordSource: SettingSource
   lastfmKeySet: boolean
   lastfmKeySource: SettingSource
   size: number
@@ -30,6 +34,10 @@ export interface WeeklySettings {
 
 export function getMalojaUrl(): string {
   return resolveSetting(MALOJA_URL_SETTING, process.env.MALOJA_URL).value.replace(/\/+$/, '')
+}
+
+export function getMalojaPassword(): string {
+  return resolveSetting(MALOJA_PASSWORD_SETTING, process.env.MALOJA_PASSWORD).value
 }
 
 export function getLastfmApiKey(): string {
@@ -57,10 +65,13 @@ export function isDeezerPlaylistEnabled(): boolean {
 export function getWeeklySettings(): WeeklySettings {
   const maloja = resolveSetting(MALOJA_URL_SETTING, process.env.MALOJA_URL)
   const lastfm = resolveSetting(LASTFM_KEY_SETTING, process.env.LASTFM_API_KEY)
+  const malojaPassword = resolveSetting(MALOJA_PASSWORD_SETTING, process.env.MALOJA_PASSWORD)
 
   return {
     malojaUrl: maloja.value.replace(/\/+$/, ''),
     malojaUrlSource: maloja.source,
+    malojaPasswordSet: Boolean(malojaPassword.value),
+    malojaPasswordSource: malojaPassword.source,
     lastfmKeySet: Boolean(lastfm.value),
     lastfmKeySource: lastfm.source,
     size: getWeeklySize(),
@@ -71,6 +82,7 @@ export function getWeeklySettings(): WeeklySettings {
 
 export interface WeeklySettingsUpdate {
   malojaUrl?: string | null
+  malojaPassword?: string | null
   lastfmApiKey?: string | null
   size?: number
   underground?: number
@@ -81,6 +93,10 @@ export interface WeeklySettingsUpdate {
 export function updateWeeklySettings(update: WeeklySettingsUpdate): void {
   if (update.malojaUrl !== undefined) {
     setSetting(MALOJA_URL_SETTING, update.malojaUrl?.trim() || null)
+  }
+
+  if (update.malojaPassword !== undefined) {
+    setSetting(MALOJA_PASSWORD_SETTING, update.malojaPassword || null)
   }
 
   if (update.lastfmApiKey !== undefined) {

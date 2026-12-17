@@ -1,6 +1,7 @@
 import { useLanguage } from '../../contexts/LanguageContext'
+import { fill } from '../../i18n/fill'
 import { useMusicbrainzStatus } from '../../hooks/useMusicbrainzStatus'
-import { isReleaseInLibrary, useLibraryStore } from '../../store/useLibraryStore'
+import { getLibraryMatch, useLibraryStore } from '../../store/useLibraryStore'
 import { useSeenReleasesStore } from '../../store/useSeenReleasesStore'
 import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
 import type { Release } from '../../types'
@@ -36,10 +37,16 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
   const isWanted = useWantedReleasesStore((state) => state.isWanted(release))
   const toggleWanted = useWantedReleasesStore((state) => state.toggleWanted)
   const musicbrainz = useMusicbrainzStatus(release.externalUrl, 'release', checkMusicbrainz)
-  const isInLibrary = useLibraryStore((state) => isReleaseInLibrary(state, release, musicbrainz.status?.mbid))
+  const libraryMatch = useLibraryStore((state) => getLibraryMatch(state, release, musicbrainz.status?.mbid))
+  const isInLibrary = libraryMatch !== ''
+  // A single whose song is in the library as part of an album.
+  const libraryAlbum = libraryMatch.startsWith('album:') ? libraryMatch.slice('album:'.length) : null
 
   return (
-    <article className="card flex flex-col p-3">
+    // The green frame and the band across the cover make library releases stand out when skimming.
+    <article
+      className={`card flex flex-col p-3 ${isInLibrary ? 'outline-2 -outline-offset-1 outline-emerald-500/80' : ''}`}
+    >
       <div className="relative">
         <Artwork
           src={release.coverUrl}
@@ -56,13 +63,15 @@ export function ReleaseCard({ release, checkMusicbrainz = false }: ReleaseCardPr
           </span>
         ) : null}
         {isInLibrary ? (
-          <span
-            className="chip absolute bottom-2 left-2 bg-emerald-600 text-white shadow"
-            title={t('release.inLibraryTooltip')}
+          <div
+            className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 rounded-b-xl bg-emerald-600/95 px-2.5 py-1.5 text-xs font-semibold text-white"
+            title={libraryAlbum ? fill(t('release.inLibraryViaAlbumTooltip'), { album: libraryAlbum }) : t('release.inLibraryTooltip')}
           >
-            <IconLibrary className="h-3.5 w-3.5" />
-            {t('release.inLibrary')}
-          </span>
+            <IconLibrary className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              {libraryAlbum ? fill(t('release.inLibraryViaAlbum'), { album: libraryAlbum }) : t('release.inLibrary')}
+            </span>
+          </div>
         ) : null}
       </div>
 

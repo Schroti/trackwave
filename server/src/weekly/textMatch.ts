@@ -7,6 +7,13 @@ const NOISE_PATTERN =
 const DASH_NOISE_PATTERN = /\s+-\s+.*\b(remaster(ed)?|explicit|radio edit|album version|single version)\b.*$/i
 const INLINE_FEAT_PATTERN = /\s+(feat\.?|ft\.?|featuring)\s+.*$/i
 
+// Splits a credit like "A, B feat. C" into its artists.
+const ARTIST_SEPARATOR = /\s*(?:[,;/]|\s(?:feat\.?|ft\.?|featuring|with)\s)\s*/i
+
+export function splitArtistCredit(credit: string): string[] {
+  return [...new Set(credit.split(ARTIST_SEPARATOR).map((name) => name.trim()).filter(Boolean))]
+}
+
 function compact(value: string): string {
   return value
     .normalize('NFKD')
@@ -24,6 +31,20 @@ export function artistKey(name: string): string {
 export function titleKey(title: string): string {
   const stripped = title.replace(NOISE_PATTERN, '').replace(DASH_NOISE_PATTERN, '').replace(INLINE_FEAT_PATTERN, '')
   return compact(stripped) || compact(title) || title.trim().toLowerCase()
+}
+
+// Whether two credits share an artist. Also matches "A & B" against "A", since Maloja, Navidrome
+// and Deezer don't agree on whether such a credit is one artist or two.
+export function artistsOverlap(left: string[], right: string[]): boolean {
+  const leftKeys = left.map(artistKey).filter(Boolean)
+  const rightKeys = right.map(artistKey).filter(Boolean)
+  const leftCredit = leftKeys.join('|')
+  const rightCredit = rightKeys.join('|')
+
+  return (
+    leftKeys.some((key) => rightKeys.includes(key) || (key.length >= 3 && rightCredit.includes(key))) ||
+    rightKeys.some((key) => key.length >= 3 && leftCredit.includes(key))
+  )
 }
 
 // Songs by title, each with the artists credited on it.

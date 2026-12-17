@@ -9,7 +9,7 @@ import {
 } from '../discovery/playlistWatcher.js'
 import { getNavidromeSettings, getNavidromeStatus, updateNavidromeSettings } from '../navidrome/client.js'
 import { verifyDeezerGwLogin } from '../deezer/gwClient.js'
-import { getMalojaStatus } from '../maloja/client.js'
+import { forgetMalojaSession, getMalojaStatus } from '../maloja/client.js'
 import { kickImportWorker } from '../wanted/importWorker.js'
 import { resyncDeezerPlaylist } from '../weekly/service.js'
 import { getWeeklySettings, updateWeeklySettings, type WeeklySettingsUpdate } from '../weekly/settings.js'
@@ -208,7 +208,7 @@ router.put('/weekly', async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>
   const update: WeeklySettingsUpdate = {}
 
-  for (const key of ['malojaUrl', 'lastfmApiKey'] as const) {
+  for (const key of ['malojaUrl', 'malojaPassword', 'lastfmApiKey'] as const) {
     const value = body[key]
 
     if (value === undefined) {
@@ -263,6 +263,10 @@ router.put('/weekly', async (req, res) => {
   }
 
   updateWeeklySettings(update)
+
+  if (update.malojaUrl !== undefined || update.malojaPassword !== undefined) {
+    forgetMalojaSession()
+  }
 
   if (update.deezerPlaylist) {
     void resyncDeezerPlaylist()

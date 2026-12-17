@@ -387,11 +387,73 @@ export interface LibraryAlbum {
   artists: string[]
   songCount: number
   mbid: string | null
+  releaseTypes?: string[]
 }
 
-export async function fetchLibraryAlbums(): Promise<{ configured: boolean; albums: LibraryAlbum[] }> {
+export interface LibraryAlbumsResponse {
+  configured: boolean
+  albums: LibraryAlbum[]
+  // [title, artist, albumId] of the songs on albums and EPs.
+  songs?: Array<[string, string, string]>
+}
+
+export async function fetchLibraryAlbums(): Promise<LibraryAlbumsResponse> {
   const response = await fetch('/api/library/albums')
-  return parseResponse<{ configured: boolean; albums: LibraryAlbum[] }>(response)
+  return parseResponse<LibraryAlbumsResponse>(response)
+}
+
+export interface CleanupAlbumRef {
+  id: string
+  name: string
+  artist: string
+}
+
+export interface DuplicateSingle {
+  single: CleanupAlbumRef & { mbid: string | null; songCount: number }
+  album: CleanupAlbumRef
+  tracks: string[]
+  otherTracks: string[]
+}
+
+export interface MalojaFix {
+  key: string
+  artist: string
+  fromAlbum: string
+  toAlbum: string
+  tracks: Array<{ id: number; title: string; scrobbles: number }>
+  mode: 'move' | 'rename' | null
+}
+
+export interface LibraryCleanup {
+  navidromeConfigured: boolean
+  malojaConfigured: boolean
+  malojaEditable: boolean
+  beetsConfigured: boolean
+  duplicates: DuplicateSingle[]
+  malojaFixes: MalojaFix[]
+  malojaError?: string
+  generatedAt: string
+}
+
+export async function fetchLibraryCleanup(refresh = false): Promise<LibraryCleanup> {
+  return parseJsonResponse<LibraryCleanup>(await fetch(`/api/library/cleanup${refresh ? '?refresh=1' : ''}`))
+}
+
+// No keys: all fixes.
+export async function applyMalojaFixes(
+  keys?: string[],
+): Promise<{ applied: number; errors: string[]; analysis: LibraryCleanup }> {
+  const response = await fetch('/api/library/cleanup/maloja', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(keys ? { keys } : {}),
+  })
+  return parseJsonResponse<{ applied: number; errors: string[]; analysis: LibraryCleanup }>(response)
+}
+
+export async function removeDuplicateSingle(albumId: string): Promise<LibraryCleanup> {
+  const response = await fetch(`/api/library/cleanup/singles/${encodeURIComponent(albumId)}`, { method: 'DELETE' })
+  return parseJsonResponse<LibraryCleanup>(response)
 }
 
 export type ReleaseLookupKind = 'track' | 'album' | 'playlist' | 'search'
@@ -494,6 +556,8 @@ export async function checkPlaylistWatch(): Promise<PlaylistWatchStatus> {
 export interface WeeklySettings {
   malojaUrl: string
   malojaUrlSource: DeemixSettingSource
+  malojaPasswordSet: boolean
+  malojaPasswordSource: DeemixSettingSource
   lastfmKeySet: boolean
   lastfmKeySource: DeemixSettingSource
   size: number
@@ -520,6 +584,7 @@ export async function fetchWeeklySettings(): Promise<WeeklySettingsResponse> {
 // undefined keeps a value, null removes the saved one (falling back to the server environment).
 export async function saveWeeklySettings(update: {
   malojaUrl?: string | null
+  malojaPassword?: string | null
   lastfmApiKey?: string | null
   size?: number
   underground?: number

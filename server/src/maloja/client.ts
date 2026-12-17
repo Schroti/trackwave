@@ -1,7 +1,7 @@
 // Reads the listening history from Maloja's native API (/apis/mlj_1). Reading needs no API key.
 // Artists come as plain names; there are no MusicBrainz or Deezer ids in Maloja.
 
-import { getMalojaUrl } from '../weekly/settings.js'
+import { getMalojaPassword, getMalojaUrl } from '../weekly/settings.js'
 
 // The all-time track chart of a large history takes a few seconds to build.
 const REQUEST_TIMEOUT_MS = 60_000
@@ -31,10 +31,11 @@ interface MalojaArtistEntry {
 
 interface MalojaTrackEntry {
   scrobbles?: number
+  track_id?: number
   track?: {
     artists?: string[]
     title?: string
-    album?: { albumtitle?: string } | null
+    album?: { albumtitle?: string; artists?: string[] } | null
   }
 }
 
@@ -105,6 +106,138 @@ export async function getMalojaTopTracks(sinceDays?: number): Promise<MalojaTrac
       album: entry.track!.album?.albumtitle ?? null,
       scrobbles: Number(entry.scrobbles ?? 0),
     }))
+}
+
+// With Maloja's ids, for editing. A track belongs to at most one album in Maloja.
+export interface MalojaTrack {
+  id: number
+  title: string
+  artists: string[]
+  album: { title: string; artists: string[] } | null
+  scrobbles: number
+}
+
+export interface MalojaAlbum {
+  id: number
+  title: string
+  artists: string[]
+  scrobbles: number
+}
+
+interface MalojaAlbumEntry {
+  scrobbles?: number
+  album_id?: number
+  album?: { albumtitle?: string; artists?: string[] }
+}
+
+export async function getMalojaTracks(): Promise<MalojaTrack[]> {
+  const list = await malojaRequest<MalojaTrackEntry>('charts/tracks')
+
+  return list
+    .filter((entry) => typeof entry.track_id === 'number' && entry.track?.title && entry.track.artists?.length)
+    .map((entry) => {
+      const album = entry.track!.album
+
+      return {
+        id: entry.track_id!,
+        title: entry.track!.title!,
+        artists: entry.track!.artists!,
+        album: album?.albumtitle ? { title: album.albumtitle, artists: album.artists ?? [] } : null,
+        scrobbles: Number(entry.scrobbles ?? 0),
+      }
+    })
+}
+
+export async function getMalojaAlbums(): Promise<MalojaAlbum[]> {
+  const list = await malojaRequest<MalojaAlbumEntry>('charts/albums')
+
+  return list
+    .filter((entry) => typeof entry.album_id === 'number' && entry.album?.albumtitle)
+    .map((entry) => ({
+      id: entry.album_id!,
+      title: entry.album!.albumtitle!,
+      artists: entry.album!.artists ?? [],
+      scrobbles: Number(entry.scrobbles ?? 0),
+    }))
+}
+
+// Editing needs a logged-in session: Maloja's API keys only cover scrobbling.
+let session: { url: string; cookie: string } | null = null
+
+export function isMalojaEditable(): boolean {
+  return Boolean(getMalojaUrl() && getMalojaPassword())
+}
+
+export function forgetMalojaSession(): void {
+  session = null
+}
+
+async function malojaLogin(url: string): Promise<string> {
+  const password = getMalojaPassword()
+
+  if (!password) {
+    throw new Error('Set the Maloja password in the settings to edit Maloja.')
+  }
+
+  // Maloja runs its login in single-user mode, so the user name is ignored.
+  const response = await fetch(`${url}/auth/authenticate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user: 'admin', password }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const body = (await response.json().catch(() => ({}))) as { token?: string; cookie_name?: string }
+
+  if (!response.ok || !body.token || !body.cookie_name) {
+    throw new Error(response.status === 403 ? 'Maloja rejected the password.' : `Maloja login failed (${response.status}).`)
+  }
+
+  return `${body.cookie_name}=${body.token}`
+}
+
+async function malojaEditRequest(endpoint: string, payload: Record<string, unknown>, retry = true): Promise<void> {
+  const url = getMalojaUrl()
+
+  if (!url) {
+    throw new Error('Maloja is not set up.')
+  }
+
+  if (!session || session.url !== url) {
+    session = { url, cookie: await malojaLogin(url) }
+  }
+
+  const response = await fetch(`${url}/apis/mlj_1/${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: session.cookie },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  })
+  const body = (await response.json().catch(() => ({}))) as { status?: string; error?: { desc?: string } | string }
+
+  // The session expired: log in again once.
+  if (response.status === 403 && retry) {
+    session = null
+    return malojaEditRequest(endpoint, payload, false)
+  }
+
+  if (!response.ok || body.status === 'failure' || body.status === 'error') {
+    const desc = typeof body.error === 'string' ? body.error : body.error?.desc
+    throw new Error(desc ?? `Maloja error ${response.status} on ${endpoint}`)
+  }
+}
+
+// Moves tracks onto an album; their scrobbles then count for that album.
+export async function associateMalojaTracksToAlbum(albumId: number, trackIds: number[]): Promise<void> {
+  await malojaEditRequest('associate_tracks_to_album', { target_id: albumId, source_ids: trackIds })
+}
+
+// Folds the scrobbles of the source tracks into the target track.
+export async function mergeMalojaTracks(targetId: number, sourceIds: number[]): Promise<void> {
+  await malojaEditRequest('merge_tracks', { target_id: targetId, source_ids: sourceIds })
+}
+
+export async function renameMalojaAlbum(albumId: number, title: string): Promise<void> {
+  await malojaEditRequest('edit_album', { id: albumId, albumtitle: title })
 }
 
 export interface MalojaStatus {

@@ -11,6 +11,11 @@ imported is told by its audio files having left the folder, so this expects `imp
 
   GET  /health                       -> {"ok": true, "busy": false}
   POST /import {"path", "mbid"}      -> {"imported", "exitCode", "remainingFiles", "output"}
+  POST /remove {"mbid"}              -> {"removed", "albums", "output"}
+
+/remove deletes one album, picked by its MusicBrainz release id, from the library and from disk
+(`beet remove -a -d`); Trackwave uses it for singles that are also on an album. It refuses when
+the id matches no album or more than one.
 """
 
 import json
@@ -93,6 +98,25 @@ def run_import(path, mbid):
     }
 
 
+def run_beet(args, timeout=120):
+    result = subprocess.run(
+        [*BEET_COMMAND, *args], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def run_remove(mbid):
+    query = f"mb_albumid:{mbid}"
+    exit_code, output = run_beet(["ls", "-a", "-f", "$albumartist - $album", query])
+    albums = [line for line in output.splitlines() if line.strip()] if exit_code == 0 else []
+
+    if len(albums) != 1:
+        return {"removed": False, "albums": albums, "output": output[-OUTPUT_LIMIT:]}
+
+    exit_code, output = run_beet(["remove", "-a", "-d", "-f", query])
+    return {"removed": exit_code == 0, "albums": albums, "output": output[-OUTPUT_LIMIT:]}
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, body):
         data = json.dumps(body).encode("utf-8")
@@ -110,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"ok": True, "busy": import_lock.locked()})
 
     def do_POST(self):
-        if self.path != "/import":
+        if self.path not in ("/import", "/remove"):
             self.send_json(404, {"error": "Not found."})
             return
 
@@ -125,8 +149,22 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "Body must be a JSON object."})
             return
 
-        path = resolve_import_path(body.get("path"))
         mbid = str(body.get("mbid") or "").strip().lower()
+
+        if self.path == "/remove":
+            if not MBID_PATTERN.match(mbid):
+                self.send_json(400, {"error": "mbid must be a MusicBrainz release id."})
+                return
+
+            with import_lock:
+                print(f"Removing album {mbid}", flush=True)
+                result = run_remove(mbid)
+
+            print(f"Removal of {mbid}: removed={result['removed']} albums={result['albums']}", flush=True)
+            self.send_json(200 if result["removed"] else 409, result)
+            return
+
+        path = resolve_import_path(body.get("path"))
 
         if not path:
             self.send_json(400, {"error": f"path must be below {IMPORT_ROOT}."})

@@ -126,3 +126,34 @@ export async function importIntoBeets(importPath: string, mbid: string): Promise
     output: String(body.output ?? ''),
   }
 }
+
+// Deletes one album (files included) through the import API; refused unless the id matches exactly one.
+export async function removeFromBeets(mbid: string): Promise<void> {
+  const { url } = getBeetsSettings()
+
+  if (!url) {
+    throw new Error('The beets import API is not configured (set its URL in the settings).')
+  }
+
+  const response = await fetch(`${url}/remove`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mbid }),
+    signal: AbortSignal.timeout(STATUS_TIMEOUT_MS * 30),
+  })
+  const body = (await response.json().catch(() => ({}))) as { removed?: boolean; albums?: string[]; error?: string }
+
+  if (response.status === 404 && !body.albums) {
+    throw new Error('The beets import API is too old to remove albums: update trackwave-import-api.py on the server.')
+  }
+
+  if (response.status === 409) {
+    throw new Error(
+      body.albums?.length ? `beets has ${body.albums.length} albums with this MusicBrainz id.` : 'beets has no album with this MusicBrainz id.',
+    )
+  }
+
+  if (!response.ok || !body.removed) {
+    throw new Error(body.error ?? `beets import API error ${response.status}`)
+  }
+}

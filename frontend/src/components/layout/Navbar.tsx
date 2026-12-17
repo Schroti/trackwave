@@ -6,6 +6,7 @@ import { useWantedReleasesStore } from '../../store/useWantedReleasesStore'
 import {
   IconDownload,
   IconHome,
+  IconLibrary,
   IconMoon,
   IconSearch,
   IconSettings,
@@ -28,6 +29,7 @@ const navItems: NavItem[] = [
   { to: '/search', labelKey: 'nav.search', icon: IconSearch },
   { to: '/artists', labelKey: 'nav.artists', icon: IconUsers },
   { to: '/downloads', labelKey: 'nav.downloads', icon: IconDownload },
+  { to: '/library', labelKey: 'nav.library', icon: IconLibrary },
 ]
 
 function useOpenDownloadsCount() {
@@ -69,13 +71,13 @@ export function Navbar() {
               end={end}
               title={t(labelKey)}
               className={({ isActive }) =>
-                `inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-semibold transition lg:px-4 ${
+                `inline-flex h-9 items-center gap-2 rounded-full px-3 whitespace-nowrap text-sm font-semibold transition xl:px-4 ${
                   isActive ? 'bg-accent text-white' : 'text-muted hover:bg-hover hover:text-fg'
                 }`
               }
             >
               <Icon className="h-4 w-4" />
-              <span className="hidden lg:inline">{t(labelKey)}</span>
+              <span className="hidden xl:inline">{t(labelKey)}</span>
               {to === '/downloads' ? <CountBadge count={openDownloadsCount} /> : null}
             </NavLink>
           ))}
@@ -117,7 +119,7 @@ export function MobileTabBar() {
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {navItems.map(({ to, labelKey, icon: Icon, end }) => (
           <NavLink
             key={to}

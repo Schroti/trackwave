@@ -644,6 +644,7 @@ function WeeklySettingsForm() {
   const [data, setData] = useState<WeeklySettingsResponse | null>(null)
   const [malojaUrl, setMalojaUrl] = useState('')
   const [lastfmKey, setLastfmKey] = useState('')
+  const [malojaPassword, setMalojaPassword] = useState('')
   const [size, setSize] = useState(30)
   const [underground, setUnderground] = useState(1)
   const [isSaving, setIsSaving] = useState(false)
@@ -654,6 +655,7 @@ function WeeklySettingsForm() {
     setData(response)
     setMalojaUrl(response.settings.malojaUrl)
     setLastfmKey('')
+    setMalojaPassword('')
     setSize(response.settings.size)
     setUnderground(response.settings.underground)
   }
@@ -708,6 +710,10 @@ function WeeklySettingsForm() {
 
     if (lastfmKey.trim()) {
       update.lastfmApiKey = lastfmKey.trim()
+    }
+
+    if (malojaPassword) {
+      update.malojaPassword = malojaPassword
     }
 
     if (size !== data.settings.size) {
@@ -774,6 +780,25 @@ function WeeklySettingsForm() {
           spellCheck={false}
         />
         <span className="block text-xs text-subtle">{t('weeklySettings.malojaUrlHint')}</span>
+      </label>
+
+      <label className="block space-y-2">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+          {t('weeklySettings.malojaPassword')}
+          {settings.malojaPasswordSource === 'env' ? <EnvBadge variable="MALOJA_PASSWORD" /> : null}
+        </span>
+        <input
+          type="password"
+          value={malojaPassword}
+          onChange={(event) => setMalojaPassword(event.target.value)}
+          placeholder={settings.malojaPasswordSet ? t('weeklySettings.lastfmKeyStored') : ''}
+          className="field h-10 px-3.5 text-sm"
+          autoComplete="new-password"
+          spellCheck={false}
+        />
+        <span className="block text-xs text-subtle">
+          {t('weeklySettings.malojaPasswordHint')} {settings.malojaPasswordSet ? t('weeklySettings.malojaPasswordKeep') : null}
+        </span>
       </label>
 
       <label className="block space-y-2">
@@ -860,6 +885,17 @@ function WeeklySettingsForm() {
           >
             <IconKey />
             {t('weeklySettings.removeLastfmKey')}
+          </button>
+        ) : null}
+        {settings.malojaPasswordSource === 'settings' ? (
+          <button
+            type="button"
+            onClick={() => void save({ malojaPassword: null })}
+            disabled={isSaving}
+            className="btn btn-outline"
+          >
+            <IconKey />
+            {t('weeklySettings.removeMalojaPassword')}
           </button>
         ) : null}
       </div>

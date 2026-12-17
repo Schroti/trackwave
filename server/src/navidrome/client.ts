@@ -39,6 +39,26 @@ export interface LibraryAlbum {
   artists: string[]
   songCount: number
   mbid: string | null
+  // OpenSubsonic release types as tagged by beets (e.g. "album", "single", "ep"); empty when untagged.
+  releaseTypes: string[]
+}
+
+export interface LibrarySong {
+  id: string
+  title: string
+  artist: string
+  artists: string[]
+  albumId: string
+  album: string
+}
+
+interface SubsonicSong {
+  id: string
+  title?: string
+  artist?: string
+  artists?: Array<{ name?: string }>
+  albumId?: string
+  album?: string
 }
 
 interface SubsonicAlbum {
@@ -48,6 +68,7 @@ interface SubsonicAlbum {
   artists?: Array<{ name?: string }>
   songCount?: number
   musicBrainzId?: string
+  releaseTypes?: string[]
 }
 
 interface SubsonicResponse {
@@ -55,12 +76,20 @@ interface SubsonicResponse {
     status: 'ok' | 'failed'
     error?: { code: number; message: string }
     albumList2?: { album?: SubsonicAlbum[] }
+    searchResult3?: { song?: SubsonicSong[] }
     scanStatus?: { scanning?: boolean }
   }
 }
 
 let albumIndex: { albums: LibraryAlbum[]; loadedAt: number } | null = null
 let albumIndexPromise: Promise<LibraryAlbum[]> | null = null
+let songIndex: { songs: LibrarySong[]; loadedAt: number } | null = null
+let songIndexPromise: Promise<LibrarySong[]> | null = null
+
+function dropIndexes(): void {
+  albumIndex = null
+  songIndex = null
+}
 
 function getNavidromeConfig() {
   const url = resolveSetting(URL_SETTING, process.env.NAVIDROME_URL)
@@ -98,7 +127,7 @@ export function updateNavidromeSettings(update: { url?: string | null; user?: st
     setSetting(PASSWORD_SETTING, update.password || null)
   }
 
-  albumIndex = null
+  dropIndexes()
 }
 
 export function isNavidromeConfigured(): boolean {
@@ -156,6 +185,7 @@ async function loadAlbums(): Promise<LibraryAlbum[]> {
         artists: (album.artists ?? []).map((entry) => entry.name ?? '').filter(Boolean),
         songCount: Number(album.songCount ?? 0),
         mbid: album.musicBrainzId || null,
+        releaseTypes: (album.releaseTypes ?? []).map((type) => type.toLowerCase()).filter(Boolean),
       })),
     )
 
@@ -183,13 +213,71 @@ export async function getLibraryAlbums(): Promise<LibraryAlbum[]> {
   return albumIndexPromise
 }
 
+// search3 with the query "" lists every song, page by page.
+async function loadSongs(): Promise<LibrarySong[]> {
+  const songs: LibrarySong[] = []
+
+  for (let offset = 0; ; offset += ALBUM_PAGE_SIZE) {
+    const body = await subsonicRequest('search3', {
+      query: '""',
+      artistCount: 0,
+      albumCount: 0,
+      songCount: ALBUM_PAGE_SIZE,
+      songOffset: offset,
+    })
+    const page = body.searchResult3?.song ?? []
+
+    songs.push(
+      ...page.map((song) => ({
+        id: song.id,
+        title: song.title ?? '',
+        artist: song.artist ?? '',
+        artists: (song.artists ?? []).map((entry) => entry.name ?? '').filter(Boolean),
+        albumId: song.albumId ?? '',
+        album: song.album ?? '',
+      })),
+    )
+
+    if (page.length < ALBUM_PAGE_SIZE) {
+      return songs
+    }
+  }
+}
+
+// Same caching as the album list; both are dropped together.
+export async function getLibrarySongs(): Promise<LibrarySong[]> {
+  if (songIndex && Date.now() - songIndex.loadedAt < ALBUM_INDEX_TTL_MS) {
+    return songIndex.songs
+  }
+
+  songIndexPromise ??= loadSongs()
+    .then((songs) => {
+      songIndex = { songs, loadedAt: Date.now() }
+      return songs
+    })
+    .finally(() => {
+      songIndexPromise = null
+    })
+
+  return songIndexPromise
+}
+
+// A single, going by the release type beets tagged; untagged albums count as one up to 3 songs.
+export function isSingleAlbum(album: LibraryAlbum): boolean {
+  return album.releaseTypes.length ? album.releaseTypes.includes('single') : album.songCount <= 3
+}
+
+export function forgetLibraryIndex(): void {
+  dropIndexes()
+}
+
 export async function getNavidromeStatus(): Promise<NavidromeConnectionStatus> {
   if (!isNavidromeConfigured()) {
     return { configured: false, reachable: false }
   }
 
   try {
-    albumIndex = null
+    dropIndexes()
     const albums = await getLibraryAlbums()
     return { configured: true, reachable: true, albumCount: albums.length }
   } catch (error) {
@@ -207,7 +295,7 @@ export async function startNavidromeScan(): Promise<void> {
   const body = await subsonicRequest('startScan')
 
   if (body.scanStatus?.scanning === false) {
-    albumIndex = null
+    dropIndexes()
     return
   }
 
@@ -232,5 +320,5 @@ async function dropAlbumIndexAfterScan(): Promise<void> {
     }
   }
 
-  albumIndex = null
+  dropIndexes()
 }

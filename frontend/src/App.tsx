@@ -10,6 +10,7 @@ import { useLibraryStore } from './store/useLibraryStore'
 import { useSeenReleasesStore } from './store/useSeenReleasesStore'
 import { useWantedReleasesStore } from './store/useWantedReleasesStore'
 import { Downloads } from './pages/Downloads'
+import { Library } from './pages/Library'
 import { Settings } from './pages/Settings'
 import { Weekly } from './pages/Weekly'
 
@@ -48,6 +49,7 @@ function App() {
         <Route path="/search" element={<Search />} />
         <Route path="/artists" element={<MyArtists />} />
         <Route path="/downloads" element={<Downloads />} />
+        <Route path="/library" element={<Library />} />
         <Route path="/artist/:id" element={<ArtistDetail />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
