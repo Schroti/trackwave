@@ -8,6 +8,7 @@ import {
   getMalojaTracks,
   isMalojaConfigured,
   isMalojaEditable,
+  mergeMalojaAlbums,
   mergeMalojaTracks,
   renameMalojaAlbum,
   type MalojaAlbum,
@@ -22,7 +23,7 @@ import {
   type LibraryAlbum,
   type LibrarySong,
 } from '../navidrome/client.js'
-import { artistsOverlap, splitArtistCredit, titleKey } from '../weekly/textMatch.js'
+import { artistKey, artistsOverlap, splitArtistCredit, titleKey } from '../weekly/textMatch.js'
 
 const ANALYSIS_TTL_MS = 10 * 60 * 1000
 
@@ -57,6 +58,18 @@ export interface MalojaFix {
   mode: 'move' | 'rename' | null
 }
 
+// One album that Maloja keeps several times, once per set of album artists (it files an album
+// under the artists of the first song it saw from it, e.g. "A, B" for a feature).
+export interface MalojaAlbumMerge {
+  key: string
+  title: string
+  // The entry that stays: the most played one.
+  target: { id: number; artists: string[]; scrobbles: number }
+  sources: Array<{ id: number; artists: string[]; scrobbles: number }>
+  // Whether Navidrome has an album with this title by these artists, i.e. it surely is one album.
+  inLibrary: boolean
+}
+
 export interface CleanupAnalysis {
   navidromeConfigured: boolean
   malojaConfigured: boolean
@@ -64,6 +77,7 @@ export interface CleanupAnalysis {
   beetsConfigured: boolean
   duplicates: DuplicateSingle[]
   malojaFixes: MalojaFix[]
+  malojaAlbumMerges: MalojaAlbumMerge[]
   malojaError?: string
   generatedAt: string
 }
@@ -77,6 +91,7 @@ interface MalojaPlan {
 interface AnalysisState {
   analysis: CleanupAnalysis
   plans: Map<string, MalojaPlan>
+  albumMerges: Map<string, MalojaAlbumMerge>
   loadedAt: number
 }
 
@@ -326,6 +341,64 @@ function planMalojaFixes(
   return plans
 }
 
+// Exact artist keys, with credits like "A, B" split; stricter than artistsOverlap, since a wrong
+// album merge is hard to undo.
+function exactArtistKeys(artists: string[]): Set<string> {
+  return new Set(artists.flatMap(splitArtistCredit).map(artistKey).filter(Boolean))
+}
+
+// Groups Maloja albums with the same title that share an artist with the most played entry.
+function planAlbumMerges(malojaAlbums: MalojaAlbum[], libraryAlbums: LibraryAlbum[]): Map<string, MalojaAlbumMerge> {
+  const byTitle = new Map<string, MalojaAlbum[]>()
+
+  for (const album of malojaAlbums) {
+    const key = titleKey(album.title)
+    byTitle.set(key, [...(byTitle.get(key) ?? []), album])
+  }
+
+  const libraryTitles = new Map<string, LibraryAlbum[]>()
+
+  for (const album of libraryAlbums) {
+    const key = titleKey(album.name)
+    libraryTitles.set(key, [...(libraryTitles.get(key) ?? []), album])
+  }
+
+  const merges = new Map<string, MalojaAlbumMerge>()
+
+  for (const [key, entries] of byTitle) {
+    if (entries.length < 2) {
+      continue
+    }
+
+    const remaining = [...entries].sort((left, right) => right.scrobbles - left.scrobbles)
+
+    while (remaining.length > 1) {
+      const target = remaining.shift()!
+      const targetKeys = exactArtistKeys(target.artists)
+      const sources = remaining.filter((album) => [...exactArtistKeys(album.artists)].some((key) => targetKeys.has(key)))
+
+      if (!sources.length) {
+        continue
+      }
+
+      for (const source of sources) {
+        remaining.splice(remaining.indexOf(source), 1)
+      }
+
+      const mergeKey = `albums:${target.id}`
+      merges.set(mergeKey, {
+        key: mergeKey,
+        title: target.title,
+        target: { id: target.id, artists: target.artists, scrobbles: target.scrobbles },
+        sources: sources.map((album) => ({ id: album.id, artists: album.artists, scrobbles: album.scrobbles })),
+        inLibrary: (libraryTitles.get(key) ?? []).some((album) => artistsOverlap(albumArtists(album), target.artists)),
+      })
+    }
+  }
+
+  return merges
+}
+
 async function analyze(): Promise<AnalysisState> {
   const navidromeConfigured = isNavidromeConfigured()
   const malojaConfigured = isMalojaConfigured()
@@ -338,7 +411,12 @@ async function analyze(): Promise<AnalysisState> {
   }
 
   if (!navidromeConfigured) {
-    return { analysis: { ...base, duplicates: [], malojaFixes: [] }, plans: new Map(), loadedAt: Date.now() }
+    return {
+      analysis: { ...base, duplicates: [], malojaFixes: [], malojaAlbumMerges: [] },
+      plans: new Map(),
+      albumMerges: new Map(),
+      loadedAt: Date.now(),
+    }
   }
 
   const [albums, songs] = await Promise.all([getLibraryAlbums(), getLibrarySongs()])
@@ -346,12 +424,14 @@ async function analyze(): Promise<AnalysisState> {
   const index = buildAlbumSongIndex(songs, albumsById)
   const duplicates = findDuplicates(albums, songs, index)
   let plans = new Map<string, MalojaPlan>()
+  let albumMerges = new Map<string, MalojaAlbumMerge>()
   let malojaError: string | undefined
 
   if (malojaConfigured) {
     try {
       const [tracks, malojaAlbums] = await Promise.all([getMalojaTracks(), getMalojaAlbums()])
       plans = planMalojaFixes(tracks, malojaAlbums, albums, index)
+      albumMerges = planAlbumMerges(malojaAlbums, albums)
     } catch (error) {
       malojaError = error instanceof Error ? error.message : 'Maloja is not reachable.'
     }
@@ -361,7 +441,17 @@ async function analyze(): Promise<AnalysisState> {
     .map((plan) => plan.fix)
     .sort((left, right) => left.artist.localeCompare(right.artist) || left.toAlbum.localeCompare(right.toAlbum))
 
-  return { analysis: { ...base, duplicates, malojaFixes, malojaError }, plans, loadedAt: Date.now() }
+  // Albums in the library first (surely one album), then the most played.
+  const malojaAlbumMerges = [...albumMerges.values()].sort(
+    (left, right) => Number(right.inLibrary) - Number(left.inLibrary) || right.target.scrobbles - left.target.scrobbles,
+  )
+
+  return {
+    analysis: { ...base, duplicates, malojaFixes, malojaAlbumMerges, malojaError },
+    plans,
+    albumMerges,
+    loadedAt: Date.now(),
+  }
 }
 
 async function load(force: boolean): Promise<AnalysisState> {
@@ -422,6 +512,35 @@ export async function applyMalojaFixes(keys: string[]): Promise<{ applied: numbe
       errors.push(`${plan.fix.fromAlbum} → ${plan.fix.toAlbum}: ${error instanceof Error ? error.message : 'failed'}`)
 
       // Without a working login nothing else will go through either.
+      if (error instanceof Error && /password|login/i.test(error.message)) {
+        break
+      }
+    }
+  }
+
+  cache = null
+  return { applied, errors }
+}
+
+// Merges the split album entries with these keys (all when keys is empty).
+export async function applyMalojaAlbumMerges(keys: string[]): Promise<{ applied: number; errors: string[] }> {
+  const { albumMerges } = await load(true)
+  const selected = keys.length
+    ? keys.map((key) => albumMerges.get(key)).filter((merge) => merge !== undefined)
+    : [...albumMerges.values()]
+  const errors: string[] = []
+  let applied = 0
+
+  for (const merge of selected) {
+    try {
+      await mergeMalojaAlbums(
+        merge.target.id,
+        merge.sources.map((source) => source.id),
+      )
+      applied += 1
+    } catch (error) {
+      errors.push(`${merge.title}: ${error instanceof Error ? error.message : 'failed'}`)
+
       if (error instanceof Error && /password|login/i.test(error.message)) {
         break
       }

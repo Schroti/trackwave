@@ -10,11 +10,17 @@ import { fill } from '../i18n/fill'
 import {
   applyMalojaFixes,
   fetchLibraryCleanup,
+  mergeMalojaAlbums,
   removeDuplicateSingle,
+  type CleanupApplyResult,
   type DuplicateSingle,
   type LibraryCleanup,
+  type MalojaAlbumMerge,
   type MalojaFix,
 } from '../services/api'
+
+// Long lists (hundreds of split albums) show this many rows until expanded.
+const COLLAPSED_ROWS = 25
 import { useLibraryStore } from '../store/useLibraryStore'
 
 interface SectionProps {
@@ -80,6 +86,46 @@ function MalojaFixRow({ fix, canEdit, busy, onApply }: { fix: MalojaFix; canEdit
   )
 }
 
+function AlbumMergeRow({
+  merge,
+  canEdit,
+  busy,
+  onMerge,
+}: {
+  merge: MalojaAlbumMerge
+  canEdit: boolean
+  busy: boolean
+  onMerge: () => void
+}) {
+  const { t } = useLanguage()
+  const describe = (entry: { artists: string[]; scrobbles: number }) =>
+    `${entry.artists.join(', ')} (${fill(t('library.scrobbles'), { count: entry.scrobbles })})`
+
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-fg">
+          <span className="truncate">{merge.title}</span>
+          {merge.inLibrary ? (
+            <span className="chip shrink-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+              {t('library.inNavidrome')}
+            </span>
+          ) : null}
+        </p>
+        <p className="truncate text-xs text-subtle" title={merge.sources.map(describe).join(' · ')}>
+          {describe(merge.target)}
+          <span className="mx-1.5">←</span>
+          {merge.sources.map(describe).join(' · ')}
+        </p>
+      </div>
+      <button type="button" onClick={onMerge} disabled={!canEdit || busy} className="btn btn-sm btn-outline">
+        {busy ? <Spinner className="h-3.5 w-3.5" /> : <IconSync />}
+        {t('library.mergeAlbums')}
+      </button>
+    </li>
+  )
+}
+
 function DuplicateRow({
   duplicate,
   canRemove,
@@ -133,6 +179,7 @@ export function Library() {
   // Key of what is being worked on: a fix key, 'all', or 'single:<id>'.
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const [showAllMerges, setShowAllMerges] = useState(false)
 
   const showError = useCallback(
     (error: unknown) => setResult({ ok: false, message: error instanceof Error ? error.message : t('errors.generic') }),
@@ -166,17 +213,17 @@ export function Library() {
     }
   }
 
-  const applyFixes = async (busyKey: string, keys?: string[]) => {
+  const runMaloja = async (busyKey: string, action: () => Promise<CleanupApplyResult>, doneText: string) => {
     setBusy(busyKey)
     setResult(null)
 
     try {
-      const response = await applyMalojaFixes(keys)
+      const response = await action()
       setData(response.analysis)
       setResult(
         response.errors.length
           ? { ok: false, message: response.errors.join(' · ') }
-          : { ok: true, message: fill(t('library.fixesApplied'), { count: response.applied }) },
+          : { ok: true, message: fill(doneText, { count: response.applied }) },
       )
     } catch (error) {
       showError(error)
@@ -208,7 +255,14 @@ export function Library() {
     }
   }
 
+  const applyFixes = (busyKey: string, keys?: string[]) =>
+    runMaloja(busyKey, () => applyMalojaFixes(keys), t('library.fixesApplied'))
+  const mergeAlbums = (busyKey: string, keys?: string[]) =>
+    runMaloja(busyKey, () => mergeMalojaAlbums(keys), t('library.albumsMerged'))
+
   const fixable = data?.malojaFixes.filter((fix) => fix.mode) ?? []
+  const albumMerges = data?.malojaAlbumMerges ?? []
+  const visibleMerges = showAllMerges ? albumMerges : albumMerges.slice(0, COLLAPSED_ROWS)
 
   return (
     <section className="space-y-8">
@@ -298,6 +352,61 @@ export function Library() {
               </>
             )}
           </Section>
+
+          {data.malojaConfigured && !data.malojaError ? (
+            <Section
+              title={t('library.albumMergesTitle')}
+              hint={t('library.albumMergesHint')}
+              count={albumMerges.length}
+              actions={
+                albumMerges.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(fill(t('library.mergeAllConfirm'), { count: albumMerges.length }))) {
+                        void mergeAlbums('albums:all')
+                      }
+                    }}
+                    disabled={!data.malojaEditable || busy !== null}
+                    className="btn btn-sm btn-primary"
+                  >
+                    {busy === 'albums:all' ? <Spinner className="h-3.5 w-3.5" /> : <IconSync />}
+                    {fill(t('library.mergeAll'), { count: albumMerges.length })}
+                  </button>
+                ) : null
+              }
+            >
+              {albumMerges.length ? (
+                <>
+                  <ul className="card divide-y divide-line px-4">
+                    {visibleMerges.map((merge) => (
+                      <AlbumMergeRow
+                        key={merge.key}
+                        merge={merge}
+                        canEdit={data.malojaEditable && busy === null}
+                        busy={busy === merge.key}
+                        onMerge={() => void mergeAlbums(merge.key, [merge.key])}
+                      />
+                    ))}
+                  </ul>
+                  {albumMerges.length > COLLAPSED_ROWS ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllMerges((current) => !current)}
+                      className="btn btn-sm btn-outline"
+                    >
+                      {showAllMerges ? t('library.showLess') : fill(t('library.showAll'), { count: albumMerges.length })}
+                    </button>
+                  ) : null}
+                </>
+              ) : (
+                <p className="flex items-center gap-2 text-sm text-subtle">
+                  <IconCheck className="h-4 w-4 text-emerald-600" />
+                  {t('library.albumMergesClean')}
+                </p>
+              )}
+            </Section>
+          ) : null}
 
           <Section title={t('library.duplicatesTitle')} hint={t('library.duplicatesHint')} count={data.duplicates.length}>
             {data.duplicates.length ? (

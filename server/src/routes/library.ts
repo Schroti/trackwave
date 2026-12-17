@@ -1,5 +1,10 @@
 import { Router } from 'express'
-import { applyMalojaFixes, getCleanupAnalysis, removeDuplicateSingle } from '../library/cleanup.js'
+import {
+  applyMalojaAlbumMerges,
+  applyMalojaFixes,
+  getCleanupAnalysis,
+  removeDuplicateSingle,
+} from '../library/cleanup.js'
 import { getLibraryAlbums, getLibrarySongs, isNavidromeConfigured, isSingleAlbum } from '../navidrome/client.js'
 
 const router = Router()
@@ -41,22 +46,37 @@ router.get('/cleanup', async (req, res) => {
   }
 })
 
-// body.keys: the Maloja fixes to apply; empty or missing applies all of them.
-router.post('/cleanup/maloja', async (req, res) => {
-  const keys = (req.body as { keys?: unknown })?.keys
+function readKeys(body: unknown): string[] | null {
+  const keys = (body as { keys?: unknown } | undefined)?.keys
 
-  if (keys !== undefined && (!Array.isArray(keys) || keys.some((key) => typeof key !== 'string'))) {
-    res.status(400).json({ message: 'keys must be a list of strings.' })
-    return
+  if (keys === undefined) {
+    return []
   }
 
-  try {
-    const result = await applyMalojaFixes((keys as string[] | undefined) ?? [])
-    res.json({ ...result, analysis: await getCleanupAnalysis() })
-  } catch (error) {
-    res.status(502).json({ message: errorMessage(error, 'Maloja could not be updated.') })
-  }
-})
+  return Array.isArray(keys) && keys.every((key) => typeof key === 'string') ? keys : null
+}
+
+// body.keys: what to apply; empty or missing applies all of them.
+for (const [path, apply] of [
+  ['/cleanup/maloja', applyMalojaFixes],
+  ['/cleanup/maloja-albums', applyMalojaAlbumMerges],
+] as const) {
+  router.post(path, async (req, res) => {
+    const keys = readKeys(req.body)
+
+    if (!keys) {
+      res.status(400).json({ message: 'keys must be a list of strings.' })
+      return
+    }
+
+    try {
+      const result = await apply(keys)
+      res.json({ ...result, analysis: await getCleanupAnalysis() })
+    } catch (error) {
+      res.status(502).json({ message: errorMessage(error, 'Maloja could not be updated.') })
+    }
+  })
+}
 
 router.delete('/cleanup/singles/:albumId', async (req, res) => {
   try {

@@ -424,6 +424,14 @@ export interface MalojaFix {
   mode: 'move' | 'rename' | null
 }
 
+export interface MalojaAlbumMerge {
+  key: string
+  title: string
+  target: { id: number; artists: string[]; scrobbles: number }
+  sources: Array<{ id: number; artists: string[]; scrobbles: number }>
+  inLibrary: boolean
+}
+
 export interface LibraryCleanup {
   navidromeConfigured: boolean
   malojaConfigured: boolean
@@ -431,6 +439,7 @@ export interface LibraryCleanup {
   beetsConfigured: boolean
   duplicates: DuplicateSingle[]
   malojaFixes: MalojaFix[]
+  malojaAlbumMerges: MalojaAlbumMerge[]
   malojaError?: string
   generatedAt: string
 }
@@ -439,16 +448,29 @@ export async function fetchLibraryCleanup(refresh = false): Promise<LibraryClean
   return parseJsonResponse<LibraryCleanup>(await fetch(`/api/library/cleanup${refresh ? '?refresh=1' : ''}`))
 }
 
+export interface CleanupApplyResult {
+  applied: number
+  errors: string[]
+  analysis: LibraryCleanup
+}
+
 // No keys: all fixes.
-export async function applyMalojaFixes(
-  keys?: string[],
-): Promise<{ applied: number; errors: string[]; analysis: LibraryCleanup }> {
-  const response = await fetch('/api/library/cleanup/maloja', {
+export async function applyMalojaFixes(keys?: string[]): Promise<CleanupApplyResult> {
+  return postCleanup('/api/library/cleanup/maloja', keys)
+}
+
+// No keys: all split albums.
+export async function mergeMalojaAlbums(keys?: string[]): Promise<CleanupApplyResult> {
+  return postCleanup('/api/library/cleanup/maloja-albums', keys)
+}
+
+async function postCleanup(url: string, keys?: string[]): Promise<CleanupApplyResult> {
+  const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(keys ? { keys } : {}),
   })
-  return parseJsonResponse<{ applied: number; errors: string[]; analysis: LibraryCleanup }>(response)
+  return parseJsonResponse<CleanupApplyResult>(response)
 }
 
 export async function removeDuplicateSingle(albumId: string): Promise<LibraryCleanup> {

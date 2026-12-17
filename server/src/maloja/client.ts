@@ -236,6 +236,11 @@ export async function mergeMalojaTracks(targetId: number, sourceIds: number[]): 
   await malojaEditRequest('merge_tracks', { target_id: targetId, source_ids: sourceIds })
 }
 
+// Moves all tracks of the source albums onto the target album; Maloja drops the empty sources.
+export async function mergeMalojaAlbums(targetId: number, sourceIds: number[]): Promise<void> {
+  await malojaEditRequest('merge_albums', { target_id: targetId, source_ids: sourceIds })
+}
+
 export async function renameMalojaAlbum(albumId: number, title: string): Promise<void> {
   await malojaEditRequest('edit_album', { id: albumId, albumtitle: title })
 }
