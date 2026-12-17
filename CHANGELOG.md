@@ -1,3 +1,4 @@
+- Reorganized the settings: the connected services (deemix, beets, Navidrome, Maloja, Last.fm) come first, with a status overview and cards that stay folded while the connection works; the features (provider, discovery playlist, weekly mix, appearance) follow below. Maloja and Last.fm moved out of the weekly mix into their own cards.
 - The Library page now also merges albums that Maloja lists several times (once per set of album artists, e.g. "Album" by A and by "A, B" after a feature), one by one or all at once; the most played entry stays, albums that are in Navidrome come first.
 - Singles whose song is in the Navidrome library as part of an album or EP now count as in the library ("On album: …").
 - Releases in the library stand out more: the card gets a green frame and a green band across the cover instead of the small chip.

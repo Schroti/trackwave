@@ -275,6 +275,21 @@ export const translations = {
     settings: {
       title: 'Settings',
       subtitle: 'Sources and connections used by Trackwave.',
+      servicesTitle: 'Connected services',
+      servicesHint: 'Where Trackwave downloads, imports, plays and reads your listening history. Working connections stay folded.',
+      featuresTitle: 'Features',
+      featuresHint: 'How Trackwave finds and suggests music, and how it looks.',
+      service: {
+        ok: 'Connected',
+        error: 'Problem',
+        off: 'Not set up',
+        loading: 'Checking...',
+      },
+      malojaTitle: 'Maloja',
+      malojaDescription: 'Your listening history, for the weekly mix, follow suggestions and the Library page.',
+      lastfmTitle: 'Last.fm',
+      lastfmDescription: 'Optional: similar artists and songs for the weekly mix.',
+      weeklyNeedsHistory: 'The mix needs a listening history: set up Maloja above (or Navidrome as a fallback).',
       providerTitle: 'Music provider',
       providerDescription:
         'Used for the artist search and for artists you follow from now on. Artists you already follow keep their provider.',
@@ -662,6 +677,21 @@ export const translations = {
     settings: {
       title: 'Einstellungen',
       subtitle: 'Quellen und Verbindungen für Trackwave.',
+      servicesTitle: 'Verbundene Dienste',
+      servicesHint: 'Wo Trackwave lädt, importiert, abspielt und deinen Hörverlauf liest. Funktionierende Verbindungen bleiben zugeklappt.',
+      featuresTitle: 'Funktionen',
+      featuresHint: 'Wie Trackwave Musik findet und vorschlägt, und wie es aussieht.',
+      service: {
+        ok: 'Verbunden',
+        error: 'Problem',
+        off: 'Nicht eingerichtet',
+        loading: 'Wird geprüft...',
+      },
+      malojaTitle: 'Maloja',
+      malojaDescription: 'Dein Hörverlauf, für den Weekly-Mix, Folge-Vorschläge und die Bibliothek-Seite.',
+      lastfmTitle: 'Last.fm',
+      lastfmDescription: 'Optional: ähnliche Artists und Songs für den Weekly-Mix.',
+      weeklyNeedsHistory: 'Der Mix braucht einen Hörverlauf: richte oben Maloja ein (oder Navidrome als Ersatz).',
       providerTitle: 'Musik-Provider',
       providerDescription:
         'Wird für die Artist-Suche und für ab jetzt gefolgte Artists verwendet. Bereits gefolgte Artists behalten ihren Provider.',

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { BeetsStatus } from '../components/beets/BeetsStatus'
 import { DeemixStatus } from '../components/deemix/DeemixStatus'
 import { PlaylistWatchForm } from '../components/settings/PlaylistWatchForm'
@@ -9,6 +9,7 @@ import { SegmentedControl } from '../components/ui/SegmentedControl'
 import { Spinner } from '../components/ui/Spinner'
 import { StatusPill } from '../components/ui/StatusPill'
 import {
+  IconChevronDown,
   IconDownload,
   IconInbox,
   IconKey,
@@ -93,7 +94,7 @@ function EnvBadge({ variable }: { variable: string }) {
   )
 }
 
-function DeemixSettingsForm() {
+function DeemixSettingsForm({ onState }: { onState: (state: ServiceState) => void }) {
   const { t } = useLanguage()
   const refreshWantedReleases = useWantedReleasesStore((state) => state.refresh)
   const [settings, setSettings] = useState<DeemixSettings | null>(null)
@@ -125,6 +126,10 @@ function DeemixSettingsForm() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    onState(result && !result.ok && !connection ? 'error' : connectionState(connection))
+  }, [connection, result, onState])
 
   const save = async (update: { url?: string | null; arl?: string | null }) => {
     setIsSaving(true)
@@ -263,7 +268,7 @@ function DeemixSettingsForm() {
   )
 }
 
-function BeetsSettingsForm() {
+function BeetsSettingsForm({ onState }: { onState: (state: ServiceState) => void }) {
   const { t } = useLanguage()
   const refreshWantedReleases = useWantedReleasesStore((state) => state.refresh)
   const [settings, setSettings] = useState<BeetsSettings | null>(null)
@@ -296,6 +301,10 @@ function BeetsSettingsForm() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    onState(result && !result.ok && !connection ? 'error' : connectionState(connection))
+  }, [connection, result, onState])
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
@@ -430,7 +439,7 @@ function NavidromeStatus({ status }: { status: NavidromeConnectionStatus | null 
   return <StatusPill dotClass={dotClass} text={text} live={status.reachable} title={status.error} />
 }
 
-function NavidromeSettingsForm() {
+function NavidromeSettingsForm({ onState }: { onState: (state: ServiceState) => void }) {
   const { t } = useLanguage()
   const hydrateLibrary = useLibraryStore((state) => state.hydrate)
   const [settings, setSettings] = useState<NavidromeSettings | null>(null)
@@ -464,6 +473,10 @@ function NavidromeSettingsForm() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    onState(result && !result.ok && !connection ? 'error' : connectionState(connection))
+  }, [connection, result, onState])
 
   const save = async (update: { url?: string | null; user?: string | null; password?: string | null }) => {
     setIsSaving(true)
@@ -639,119 +652,132 @@ function MalojaStatusPill({ status }: { status: WeeklySettingsResponse['maloja']
 
 type WeeklySettingsUpdate = Parameters<typeof saveWeeklySettings>[0]
 
-function WeeklySettingsForm() {
+// Maloja, Last.fm and the weekly mix options share one settings endpoint; the page loads it once
+// and hands it to the three forms.
+function useWeeklySettings() {
   const { t } = useLanguage()
   const [data, setData] = useState<WeeklySettingsResponse | null>(null)
-  const [malojaUrl, setMalojaUrl] = useState('')
-  const [lastfmKey, setLastfmKey] = useState('')
-  const [malojaPassword, setMalojaPassword] = useState('')
-  const [size, setSize] = useState(30)
-  const [underground, setUnderground] = useState(1)
-  const [isSaving, setIsSaving] = useState(false)
-  const [isTesting, setIsTesting] = useState(false)
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
-
-  const apply = (response: WeeklySettingsResponse) => {
-    setData(response)
-    setMalojaUrl(response.settings.malojaUrl)
-    setLastfmKey('')
-    setMalojaPassword('')
-    setSize(response.settings.size)
-    setUnderground(response.settings.underground)
-  }
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
 
     fetchWeeklySettings()
-      .then((response) => {
-        if (active) {
-          apply(response)
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setResult({ ok: false, message: error instanceof Error ? error.message : '' })
-        }
-      })
+      .then((response) => active && setData(response))
+      .catch((error: unknown) => active && setLoadError(error instanceof Error ? error.message : ''))
 
     return () => {
       active = false
     }
   }, [])
 
-  const save = async (update: WeeklySettingsUpdate) => {
-    setIsSaving(true)
-    setResult(null)
-
+  // Saves and returns a message for the form that saved.
+  const save = async (update: WeeklySettingsUpdate): Promise<{ ok: boolean; message: string }> => {
     try {
-      apply(await saveWeeklySettings(update))
-      setResult({ ok: true, message: t('settings.saved') })
+      setData(await saveWeeklySettings(update))
+      return { ok: true, message: t('settings.saved') }
     } catch (error) {
-      setResult({ ok: false, message: error instanceof Error ? error.message : t('errors.generic') })
-    } finally {
-      setIsSaving(false)
+      return { ok: false, message: error instanceof Error ? error.message : t('errors.generic') }
     }
   }
 
+  const test = async (): Promise<{ ok: boolean; message: string } | null> => {
+    try {
+      const response = await fetchWeeklySettings()
+      setData((current) => (current ? { ...current, maloja: response.maloja } : response))
+      return null
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : t('errors.generic') }
+    }
+  }
+
+  return { data, loadError, save, test }
+}
+
+type WeeklySettingsState = ReturnType<typeof useWeeklySettings>
+
+function WeeklyLoading({ state }: { state: WeeklySettingsState }) {
+  const { t } = useLanguage()
+
+  return state.loadError !== null ? (
+    <Notice tone="error">{state.loadError || t('errors.generic')}</Notice>
+  ) : (
+    <div className="flex items-center gap-2 text-sm text-muted">
+      <Spinner />
+    </div>
+  )
+}
+
+function SaveButton({ isSaving }: { isSaving: boolean }) {
+  const { t } = useLanguage()
+
+  return (
+    <button type="submit" disabled={isSaving} className="btn btn-primary">
+      {isSaving ? <Spinner className="h-3.5 w-3.5" /> : null}
+      {isSaving ? t('settings.saving') : t('settings.save')}
+    </button>
+  )
+}
+
+function useSaving(state: WeeklySettingsState) {
+  const [isSaving, setIsSaving] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
+
+  const save = async (update: WeeklySettingsUpdate, after?: () => void) => {
+    setIsSaving(true)
+    setResult(null)
+    const outcome = await state.save(update)
+    setResult(outcome)
+    setIsSaving(false)
+
+    if (outcome.ok) {
+      after?.()
+    }
+  }
+
+  return { isSaving, result, setResult, save }
+}
+
+function MalojaSettingsForm({ state }: { state: WeeklySettingsState }) {
+  const { t } = useLanguage()
+  const { data } = state
+  const [malojaUrl, setMalojaUrl] = useState<string | null>(null)
+  const [malojaPassword, setMalojaPassword] = useState('')
+  const [isTesting, setIsTesting] = useState(false)
+  const { isSaving, result, setResult, save } = useSaving(state)
+
+  if (!data) {
+    return <WeeklyLoading state={state} />
+  }
+
+  const { settings } = data
+  // null: not edited yet, so it follows the stored value.
+  const urlValue = malojaUrl ?? settings.malojaUrl
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-
-    if (!data) {
-      return
-    }
-
     // Only send what changed, so values from the environment aren't copied into the settings.
     const update: WeeklySettingsUpdate = {}
 
-    if (malojaUrl.trim() !== data.settings.malojaUrl) {
-      update.malojaUrl = malojaUrl.trim() || null
-    }
-
-    if (lastfmKey.trim()) {
-      update.lastfmApiKey = lastfmKey.trim()
+    if (urlValue.trim() !== settings.malojaUrl) {
+      update.malojaUrl = urlValue.trim() || null
     }
 
     if (malojaPassword) {
       update.malojaPassword = malojaPassword
     }
 
-    if (size !== data.settings.size) {
-      update.size = size
-    }
-
-    if (underground !== data.settings.underground) {
-      update.underground = underground
-    }
-
-    void save(update)
+    void save(update, () => {
+      setMalojaUrl(null)
+      setMalojaPassword('')
+    })
   }
 
   const handleTest = async () => {
     setIsTesting(true)
-    setResult(null)
-
-    try {
-      const response = await fetchWeeklySettings()
-      setData((current) => (current ? { ...current, maloja: response.maloja } : response))
-    } catch (error) {
-      setResult({ ok: false, message: error instanceof Error ? error.message : t('errors.generic') })
-    } finally {
-      setIsTesting(false)
-    }
+    setResult(await state.test())
+    setIsTesting(false)
   }
-
-  if (!data) {
-    return result ? (
-      <Notice tone="error">{result.message || t('errors.generic')}</Notice>
-    ) : (
-      <div className="flex items-center gap-2 text-sm text-muted">
-        <Spinner />
-      </div>
-    )
-  }
-
-  const { settings } = data
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -766,13 +792,11 @@ function WeeklySettingsForm() {
       <label className="block space-y-2">
         <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
           {t('weeklySettings.malojaUrl')}
-          {settings.malojaUrlSource === 'env' && malojaUrl === settings.malojaUrl ? (
-            <EnvBadge variable="MALOJA_URL" />
-          ) : null}
+          {settings.malojaUrlSource === 'env' && urlValue === settings.malojaUrl ? <EnvBadge variable="MALOJA_URL" /> : null}
         </span>
         <input
           type="url"
-          value={malojaUrl}
+          value={urlValue}
           onChange={(event) => setMalojaUrl(event.target.value)}
           placeholder="http://192.168.1.10:42010"
           className="field h-10 px-3.5 text-sm"
@@ -801,6 +825,48 @@ function WeeklySettingsForm() {
         </span>
       </label>
 
+      {result ? <Notice tone={result.ok ? 'success' : 'error'}>{result.message}</Notice> : null}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
+        <SaveButton isSaving={isSaving} />
+        {settings.malojaPasswordSource === 'settings' ? (
+          <button
+            type="button"
+            onClick={() => void save({ malojaPassword: null })}
+            disabled={isSaving}
+            className="btn btn-outline"
+          >
+            <IconKey />
+            {t('weeklySettings.removeMalojaPassword')}
+          </button>
+        ) : null}
+      </div>
+    </form>
+  )
+}
+
+function LastfmSettingsForm({ state }: { state: WeeklySettingsState }) {
+  const { t } = useLanguage()
+  const { data } = state
+  const [lastfmKey, setLastfmKey] = useState('')
+  const { isSaving, result, save } = useSaving(state)
+
+  if (!data) {
+    return <WeeklyLoading state={state} />
+  }
+
+  const { settings } = data
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+
+    if (lastfmKey.trim()) {
+      void save({ lastfmApiKey: lastfmKey.trim() }, () => setLastfmKey(''))
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
       <label className="block space-y-2">
         <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg">
           {t('weeklySettings.lastfmKey')}
@@ -820,18 +886,75 @@ function WeeklySettingsForm() {
         </span>
       </label>
 
+      {result ? <Notice tone={result.ok ? 'success' : 'error'}>{result.message}</Notice> : null}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
+        <SaveButton isSaving={isSaving} />
+        {settings.lastfmKeySource === 'settings' ? (
+          <button
+            type="button"
+            onClick={() => void save({ lastfmApiKey: null })}
+            disabled={isSaving}
+            className="btn btn-outline"
+          >
+            <IconKey />
+            {t('weeklySettings.removeLastfmKey')}
+          </button>
+        ) : null}
+      </div>
+    </form>
+  )
+}
+
+function WeeklyMixForm({ state }: { state: WeeklySettingsState }) {
+  const { t } = useLanguage()
+  const { data } = state
+  const [size, setSize] = useState<number | null>(null)
+  const [underground, setUnderground] = useState<number | null>(null)
+  const { isSaving, result, save } = useSaving(state)
+
+  if (!data) {
+    return <WeeklyLoading state={state} />
+  }
+
+  const { settings } = data
+  const sizeValue = size ?? settings.size
+  const undergroundValue = underground ?? settings.underground
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    const update: WeeklySettingsUpdate = {}
+
+    if (sizeValue !== settings.size) {
+      update.size = sizeValue
+    }
+
+    if (undergroundValue !== settings.underground) {
+      update.underground = undergroundValue
+    }
+
+    void save(update, () => {
+      setSize(null)
+      setUnderground(null)
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {!data.maloja.configured ? <Notice tone="info">{t('settings.weeklyNeedsHistory')}</Notice> : null}
+
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="block space-y-2">
           <span className="flex items-center justify-between gap-2 text-sm font-semibold text-fg">
             {t('weeklySettings.size')}
-            <span className="font-mono text-muted">{size}</span>
+            <span className="font-mono text-muted">{sizeValue}</span>
           </span>
           <input
             type="range"
             min={10}
             max={60}
             step={5}
-            value={size}
+            value={sizeValue}
             onChange={(event) => setSize(Number(event.target.value))}
             className="w-full accent-accent"
           />
@@ -840,14 +963,14 @@ function WeeklySettingsForm() {
         <label className="block space-y-2">
           <span className="flex items-center justify-between gap-2 text-sm font-semibold text-fg">
             {t('weeklySettings.underground')}
-            <span className="font-mono text-muted">{underground.toFixed(1)}</span>
+            <span className="font-mono text-muted">{undergroundValue.toFixed(1)}</span>
           </span>
           <input
             type="range"
             min={0}
             max={3}
             step={0.5}
-            value={underground}
+            value={undergroundValue}
             onChange={(event) => setUnderground(Number(event.target.value))}
             className="w-full accent-accent"
           />
@@ -872,34 +995,89 @@ function WeeklySettingsForm() {
       {result ? <Notice tone={result.ok ? 'success' : 'error'}>{result.message}</Notice> : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
-        <button type="submit" disabled={isSaving} className="btn btn-primary">
-          {isSaving ? <Spinner className="h-3.5 w-3.5" /> : null}
-          {isSaving ? t('settings.saving') : t('settings.save')}
-        </button>
-        {settings.lastfmKeySource === 'settings' ? (
-          <button
-            type="button"
-            onClick={() => void save({ lastfmApiKey: null })}
-            disabled={isSaving}
-            className="btn btn-outline"
-          >
-            <IconKey />
-            {t('weeklySettings.removeLastfmKey')}
-          </button>
-        ) : null}
-        {settings.malojaPasswordSource === 'settings' ? (
-          <button
-            type="button"
-            onClick={() => void save({ malojaPassword: null })}
-            disabled={isSaving}
-            className="btn btn-outline"
-          >
-            <IconKey />
-            {t('weeklySettings.removeMalojaPassword')}
-          </button>
-        ) : null}
+        <SaveButton isSaving={isSaving} />
       </div>
     </form>
+  )
+}
+
+type ServiceId = 'deemix' | 'beets' | 'navidrome' | 'maloja' | 'lastfm'
+
+// Connected, set up but failing, not set up (or optional and unused), or still being checked.
+type ServiceState = 'ok' | 'error' | 'off' | 'loading'
+
+function connectionState(status: { configured: boolean; reachable: boolean; loggedIn?: boolean } | null): ServiceState {
+  if (!status) {
+    return 'loading'
+  }
+
+  if (!status.configured) {
+    return 'off'
+  }
+
+  return status.reachable && status.loggedIn !== false ? 'ok' : 'error'
+}
+
+const serviceStateDots: Record<ServiceState, string> = {
+  ok: 'bg-emerald-500',
+  error: 'bg-red-500',
+  off: 'bg-slate-400',
+  loading: 'bg-slate-300 dark:bg-slate-600 animate-pulse',
+}
+
+function ServiceStateLabel({ state }: { state: ServiceState }) {
+  const { t } = useLanguage()
+
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
+      <span className={`h-2 w-2 shrink-0 rounded-full ${serviceStateDots[state]}`} aria-hidden="true" />
+      {t(`settings.service.${state}`)}
+    </span>
+  )
+}
+
+interface ServiceSectionProps {
+  id: ServiceId
+  icon: ReactNode
+  title: string
+  description: string
+  state: ServiceState
+  open: boolean
+  onToggle: (open: boolean) => void
+  children: ReactNode
+}
+
+// A connected service as a card that folds away once it works.
+function ServiceSection({ id, icon, title, description, state, open, onToggle, children }: ServiceSectionProps) {
+  return (
+    <details
+      id={`service-${id}`}
+      open={open}
+      onToggle={(event) => onToggle(event.currentTarget.open)}
+      className="card group scroll-mt-24"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-3 p-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-fg">
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-base font-semibold text-fg">{title}</span>
+          <span className="block truncate text-xs text-muted group-open:whitespace-normal">{description}</span>
+        </span>
+        <ServiceStateLabel state={state} />
+        <IconChevronDown className="h-4 w-4 shrink-0 text-subtle transition group-open:rotate-180" />
+      </summary>
+      <div className="space-y-5 border-t border-line p-5 sm:p-6">{children}</div>
+    </details>
+  )
+}
+
+function GroupHeading({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="pt-2">
+      <h2 className="font-display text-xl font-semibold text-fg">{title}</h2>
+      <p className="text-sm text-muted">{hint}</p>
+    </div>
   )
 }
 
@@ -908,10 +1086,115 @@ export function Settings() {
   const { theme, setTheme } = useTheme()
   const selectedProvider = useArtistStore((state) => state.selectedProvider)
   const setSelectedProvider = useArtistStore((state) => state.setSelectedProvider)
+  const weekly = useWeeklySettings()
+  const [states, setStates] = useState<Record<'deemix' | 'beets' | 'navidrome', ServiceState>>({
+    deemix: 'loading',
+    beets: 'loading',
+    navidrome: 'loading',
+  })
+  // Sections the user opened or closed; the rest are open only while something is wrong.
+  const [toggled, setToggled] = useState<Partial<Record<ServiceId, boolean>>>({})
+
+  const reportState = useCallback(
+    (id: 'deemix' | 'beets' | 'navidrome') => (state: ServiceState) =>
+      setStates((current) => (current[id] === state ? current : { ...current, [id]: state })),
+    [],
+  )
+  const onDeemixState = useMemo(() => reportState('deemix'), [reportState])
+  const onBeetsState = useMemo(() => reportState('beets'), [reportState])
+  const onNavidromeState = useMemo(() => reportState('navidrome'), [reportState])
+
+  const serviceStates: Record<ServiceId, ServiceState> = {
+    ...states,
+    maloja: weekly.loadError !== null ? 'error' : connectionState(weekly.data?.maloja ?? null),
+    lastfm: !weekly.data ? 'loading' : weekly.data.settings.lastfmKeySet ? 'ok' : 'off',
+  }
+
+  const isOpen = (id: ServiceId) => toggled[id] ?? serviceStates[id] === 'error'
+  const setOpen = (id: ServiceId) => (open: boolean) =>
+    setToggled((current) => (current[id] === open ? current : { ...current, [id]: open }))
+
+  const services: Array<{ id: ServiceId; icon: ReactNode; title: string; description: string; form: ReactNode }> = [
+    {
+      id: 'deemix',
+      icon: <IconDownload className="h-5 w-5" />,
+      title: t('settings.deemixTitle'),
+      description: t('settings.deemixDescription'),
+      form: <DeemixSettingsForm onState={onDeemixState} />,
+    },
+    {
+      id: 'beets',
+      icon: <IconInbox className="h-5 w-5" />,
+      title: t('settings.beetsTitle'),
+      description: t('settings.beetsDescription'),
+      form: <BeetsSettingsForm onState={onBeetsState} />,
+    },
+    {
+      id: 'navidrome',
+      icon: <IconLibrary className="h-5 w-5" />,
+      title: t('settings.navidromeTitle'),
+      description: t('settings.navidromeDescription'),
+      form: <NavidromeSettingsForm onState={onNavidromeState} />,
+    },
+    {
+      id: 'maloja',
+      icon: <IconSync className="h-5 w-5" />,
+      title: t('settings.malojaTitle'),
+      description: t('settings.malojaDescription'),
+      form: <MalojaSettingsForm state={weekly} />,
+    },
+    {
+      id: 'lastfm',
+      icon: <IconKey className="h-5 w-5" />,
+      title: t('settings.lastfmTitle'),
+      description: t('settings.lastfmDescription'),
+      form: <LastfmSettingsForm state={weekly} />,
+    },
+  ]
+
+  const jumpTo = (id: ServiceId) => {
+    setOpen(id)(true)
+    document.getElementById(`service-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   return (
     <section className="mx-auto max-w-3xl space-y-6">
       <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+
+      <GroupHeading title={t('settings.servicesTitle')} hint={t('settings.servicesHint')} />
+
+      <div className="flex flex-wrap gap-2">
+        {services.map((service) => (
+          <button
+            key={service.id}
+            type="button"
+            onClick={() => jumpTo(service.id)}
+            className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-fg transition hover:bg-hover"
+          >
+            <span className={`h-2 w-2 shrink-0 rounded-full ${serviceStateDots[serviceStates[service.id]]}`} aria-hidden="true" />
+            {service.title}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-3">
+        {services.map((service) => (
+          <ServiceSection
+            key={service.id}
+            id={service.id}
+            icon={service.icon}
+            title={service.title}
+            description={service.description}
+            state={serviceStates[service.id]}
+            open={isOpen(service.id)}
+            onToggle={setOpen(service.id)}
+          >
+            {service.form}
+          </ServiceSection>
+        ))}
+      </div>
+
+      <GroupHeading title={t('settings.featuresTitle')} hint={t('settings.featuresHint')} />
 
       <SettingsSection
         icon={<IconMusic className="h-5 w-5" />}
@@ -937,14 +1220,6 @@ export function Settings() {
       </SettingsSection>
 
       <SettingsSection
-        icon={<IconDownload className="h-5 w-5" />}
-        title={t('settings.deemixTitle')}
-        description={t('settings.deemixDescription')}
-      >
-        <DeemixSettingsForm />
-      </SettingsSection>
-
-      <SettingsSection
         icon={<IconSync className="h-5 w-5" />}
         title={t('settings.discoveryTitle')}
         description={t('settings.discoveryDescription')}
@@ -953,27 +1228,11 @@ export function Settings() {
       </SettingsSection>
 
       <SettingsSection
-        icon={<IconInbox className="h-5 w-5" />}
-        title={t('settings.beetsTitle')}
-        description={t('settings.beetsDescription')}
-      >
-        <BeetsSettingsForm />
-      </SettingsSection>
-
-      <SettingsSection
-        icon={<IconLibrary className="h-5 w-5" />}
-        title={t('settings.navidromeTitle')}
-        description={t('settings.navidromeDescription')}
-      >
-        <NavidromeSettingsForm />
-      </SettingsSection>
-
-      <SettingsSection
         icon={<IconSparkles className="h-5 w-5" />}
         title={t('weeklySettings.title')}
         description={t('weeklySettings.description')}
       >
-        <WeeklySettingsForm />
+        <WeeklyMixForm state={weekly} />
       </SettingsSection>
 
       <SettingsSection icon={<IconSun className="h-5 w-5" />} title={t('settings.appearanceTitle')}>

@@ -94,6 +94,14 @@ export function IconMoon(props: IconProps) {
   )
 }
 
+export function IconChevronDown(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  )
+}
+
 export function IconRefresh(props: IconProps) {
   return (
     <Icon {...props}>
